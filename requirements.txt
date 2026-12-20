@@ -5,6 +5,12 @@ langchain-google-genai
 langchain-chroma
 langgraph>=0.2
 langchain-text-splitters
+langchain-community
+pypdf
+sentence-transformers>=3.2
+transformers>=4.57.6,<5
+huggingface-hub>=0.26
+filelock>=3.12
 
 # Reranker (CRAG & hallucination check)
 FlagEmbedding>=1.2.0

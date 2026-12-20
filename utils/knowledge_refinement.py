@@ -8,6 +8,7 @@ from utils.prompt_loader import load_knowledge_refinement_prompt
 from model.factory import chat_model
 from schema.schema import RefinedBulletsResponse
 from utils.structured_call import invoke_structured_with_retry
+from utils.logger_handler import logger
 
 
 '''
@@ -39,19 +40,14 @@ def refine_documents(
     context = _format_docs(docs)
     inputs = {"query": query, "context": context}
 
-    def _fallback() -> RefinedBulletsResponse:
-        # If structured parsing keeps failing, return a minimal safe bullet.
-        # Avoid polluting context with unstructured text.
-        return RefinedBulletsResponse(bullets=["材料不足或提炼失败"])  # type: ignore[arg-type]
-
-    result = invoke_structured_with_retry(
-        prompt=prompt,
-        model=model,
-        schema=RefinedBulletsResponse,
-        inputs=inputs,
-        retries=1,
-        fallback=_fallback,
-    )
+    try:
+        result = invoke_structured_with_retry(
+            prompt=prompt, model=model, schema=RefinedBulletsResponse,
+            inputs=inputs, retries=1,
+        )
+    except Exception as exc:
+        logger.warning("Knowledge refinement failed (%s), using original evidence", type(exc).__name__)
+        return context
     bullets = result.bullets if result and getattr(result, "bullets", None) else []
 
     cleaned: list[str] = []
@@ -72,5 +68,5 @@ def refine_documents(
         cleaned.append(s)
 
     # Render to stable bullet-point string for downstream stages
-    return "\n".join(f"- {s}" for s in cleaned) if cleaned else ""
+    return "\n".join(f"- {s}" for s in cleaned) or context
 

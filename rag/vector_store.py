@@ -1,128 +1,104 @@
-'''
-RAG 系统中的知识库管理员。它的核心职责是：把本地的文档（PDF/TXT）吃进去，切成小块，转换成向量，存入数据库，并提供检索功能
-'''
+"""Build and reconcile the local Chroma index against the source documents."""
+from hashlib import sha256
+import json
+from pathlib import Path
+
+from filelock import FileLock
 from langchain_chroma import Chroma
 from langchain_core.documents import Document
-from utils.config_handler import chroma_conf
-from model.factory import embed_model
 from langchain_text_splitters import RecursiveCharacterTextSplitter
+
+from model.factory import embed_model
+from utils.config_handler import chroma_conf, rag_conf
 from utils.path_tool import get_abs_path
-from utils.file_handler import pdf_loader, txt_loader, listdir_with_allowed_type, get_file_md5_hex
-from utils.logger_handler import logger
-import os
 
 
 class VectorStoreService:
-    def __init__(self):
-        # 1. 初始化向量数据库 (Chroma)
-        self.vector_store = Chroma(
-            collection_name=chroma_conf["collection_name"],
-            embedding_function=embed_model,
-            persist_directory=chroma_conf["persist_directory"],
-        )
+    """One collection per encoder and chunking configuration. Never modify legacy data."""
 
-        self.spliter = RecursiveCharacterTextSplitter(
-            chunk_size=chroma_conf["chunk_size"],
-            chunk_overlap=chroma_conf["chunk_overlap"],
-            separators=chroma_conf["separators"],
-            length_function=len,
-        )
+    def __init__(self, config=None, embeddings=None, model_config=None):
+        self.config = config or chroma_conf
+        model = model_config or rag_conf
+        self.data = Path(get_abs_path(self.config["data_path"]))
+        self.root = Path(get_abs_path(self.config["persist_directory"]))
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.lock = FileLock(str(self.root / "sync.lock"))
+        self.dimension = model["embedding_dimension"]
+        split = {k: self.config[k] for k in ("chunk_size", "chunk_overlap", "separators")}
+        self.splitter = RecursiveCharacterTextSplitter(**split)
+        signature = {
+            "version": 1, **split,
+            **{k: v for k, v in model.items() if k.startswith("embedding_")},
+        }
+        version = sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest()[:16]
+        name = f"{self.config['collection_name']}-{version}"
+        with self.lock:
+            self.vector_store = Chroma(
+                collection_name=name,
+                embedding_function=embeddings if embeddings is not None else embed_model,
+                persist_directory=str(self.root),
+                collection_metadata={"index_version": version, "dimension": self.dimension},
+            )
+            self.load_document()
 
     def get_retriever(self):
-        # search_kwargs={"k": ...} 表示每次搜索返回最相似的前 k 个结果
-        return self.vector_store.as_retriever(search_kwargs={"k": chroma_conf["k"]})
+        return self.vector_store.as_retriever(search_kwargs={"k": self.config["k"]})
 
-    def load_document(self):
-        """
-        从数据文件夹内读取数据文件，转为向量存入向量库
-        要计算文件的MD5做去重
-        :return: None
-        """
-
-        def check_md5_hex(md5_for_check: str):
-            # 获取存储 MD5 记录文件的绝对路径
-            if not os.path.exists(get_abs_path(chroma_conf["md5_hex_store"])):
-                # 如果记录文件不存在，创建一个空的，并返回 False（没处理过）
-                open(get_abs_path(chroma_conf["md5_hex_store"]), "w", encoding="utf-8").close()
-                return False            # md5 没处理过
-
-            with open(get_abs_path(chroma_conf["md5_hex_store"]), "r", encoding="utf-8") as f:
-                for line in f.readlines():
-                    line = line.strip()
-                    # 如果当前文件的 MD5 在记录里找到了，说明处理过了
-                    if line == md5_for_check:
-                        return True     # md5 处理过
-
-                return False  # 遍历完都没找到，说明是新文件
-
-        # 将新处理的 MD5 写入记录文件
-        def save_md5_hex(md5_for_check: str):
-            with open(get_abs_path(chroma_conf["md5_hex_store"]), "a", encoding="utf-8") as f:
-                f.write(md5_for_check + "\n")
-
-        def get_file_documents(read_path: str):
-            if read_path.endswith("txt"):
-                return txt_loader(read_path)
-
-            if read_path.endswith("pdf"):
-                return pdf_loader(read_path)
-
-            return []
-
-
-        # 1. 扫描数据目录，获取所有允许类型（PDF/TXT）的文件路径
-        allowed_files_path: list[str] = listdir_with_allowed_type(
-            get_abs_path(chroma_conf["data_path"]),
-            tuple(chroma_conf["allow_knowledge_file_type"]),
-        )
-
-        for path in allowed_files_path:
-            #2. 计算当前文件的 MD5 值
-            md5_hex = get_file_md5_hex(path)
-
-            # 3. 检查是否已处理过
-            if check_md5_hex(md5_hex):
-                logger.info(f"[加载知识库]{path}内容已经存在知识库内，跳过")
+    def _chunks(self) -> dict[str, Document]:
+        if not self.data.is_dir():
+            raise FileNotFoundError(f"Missing knowledge directory: {self.data}")
+        allowed = {"." + ext.lower() for ext in self.config["allow_knowledge_file_type"]}
+        chunks = {}
+        for path in sorted(self.data.rglob("*")):
+            suffix = path.suffix.lower()
+            if not path.is_file() or path.is_symlink() or suffix not in allowed:
                 continue
+            source = path.relative_to(self.data).as_posix()
+            if suffix == ".pdf":
+                from utils.file_handler import pdf_loader
+                docs = pdf_loader(str(path))
+            elif suffix == ".txt":
+                docs = [Document(page_content=path.read_text(encoding="utf-8"))]
+            else:
+                raise ValueError(f"Unsupported document type: {suffix}")
+            for i, doc in enumerate(self.splitter.split_documents(docs)):
+                doc.metadata["source"] = source
+                doc.metadata["chunk_index"] = i
+                key = [source, doc.metadata.get("page"), i, doc.page_content]
+                chunk_id = sha256(json.dumps(key, ensure_ascii=False).encode()).hexdigest()
+                chunks[chunk_id] = doc
+        return chunks
 
-            try:
-                # 4. 读取文件内容
-                documents: list[Document] = get_file_documents(path)
+    def _check_dimension(self):
+        sample = self.vector_store.get(limit=1, include=["embeddings"])
+        if sample["ids"] and len(sample["embeddings"][0]) != self.dimension:
+            raise ValueError("Index dimension mismatch. Check the configured encoder and index.")
 
-                if not documents:
-                    logger.warning(f"[加载知识库]{path}内没有有效文本内容，跳过")
-                    continue
-                
-                # 5. 切分文本（Text Split）
-                split_document: list[Document] = self.spliter.split_documents(documents)
+    def load_document(self) -> int:
+        """Reconcile actual IDs. Failed writes can be retried without duplicate chunks."""
+        with self.lock:
+            self._check_dimension()
+            desired = self._chunks()
+            stored = set(self.vector_store.get(include=[])["ids"])
+            missing = sorted(desired.keys() - stored)
+            stale = sorted(stored - desired.keys())
+            for start in range(0, len(missing), 128):
+                batch = missing[start:start + 128]
+                self.vector_store.add_documents([desired[key] for key in batch], ids=batch)
+            # Never delete old evidence if embedding or inserting replacement chunks failed.
+            if missing:
+                self._check_dimension()
+                if not desired.keys() <= set(self.vector_store.get(include=[])["ids"]):
+                    raise RuntimeError("Incomplete Chroma write. Retry index synchronization.")
+            for start in range(0, len(stale), 128):
+                self.vector_store.delete(ids=stale[start:start + 128])
+            if set(self.vector_store.get(include=[])["ids"]) != desired.keys():
+                raise RuntimeError("Chroma index verification failed.")
+            return len(desired)
 
-                if not split_document:
-                    logger.warning(f"[加载知识库]{path}分片后没有有效文本内容，跳过")
-                    continue
 
-                # 将内容存入向量库
-                self.vector_store.add_documents(split_document)
-
-                # 记录这个已经处理好的文件的md5，避免下次重复加载
-                save_md5_hex(md5_hex)
-
-                logger.info(f"[加载知识库]{path} 内容加载成功")
-            except Exception as e:
-                # exc_info为True会记录详细的报错堆栈，如果为False仅记录报错信息本身
-                logger.error(f"[加载知识库]{path}加载失败：{str(e)}", exc_info=True)
-                continue
-
-
-if __name__ == '__main__':
-    vs = VectorStoreService()
-
-    vs.load_document()
-
-    retriever = vs.get_retriever()
-
-    res = retriever.invoke("迷路")
-    for r in res:
-        print(r.page_content)
-        print("-"*20)
+if __name__ == "__main__":
+    service = VectorStoreService()
+    print(f"Index ready: {len(service.vector_store.get(include=[])['ids'])} chunks in {service.root}")
 
 

@@ -1,0 +1,8 @@
+.env
+.rag/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+logs/
+chroma_db/
+md5.text

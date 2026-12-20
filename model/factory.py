@@ -1,41 +1,52 @@
-from abc import ABC, abstractmethod
-from typing import Optional, Union
-from langchain_core.embeddings import Embeddings
-from langchain_core.language_models import BaseChatModel
+"""Select the chat provider independently of the local retrieval models."""
+import os
+from functools import cached_property
 
-# 引入 Google GenAI 的相关库
-from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
+from dotenv import load_dotenv
+from langchain_core.embeddings import Embeddings
+
+from model.codex_cli import CodexChat
+from model.weights import model_path
 from utils.config_handler import rag_conf
 
-import os
-from dotenv import load_dotenv
 load_dotenv()
 
 
-class BaseModelFactory(ABC):
-    @abstractmethod
-    def generator(self) -> Optional[Union[Embeddings, BaseChatModel]]:
-        pass
-
-
-class ChatModelFactory(BaseModelFactory):
-    def generator(self) -> Optional[BaseChatModel]:
-        # 使用 ChatGoogleGenerativeAI
-        # 注意：temperature 等参数可以在这里添加，或者让其使用默认值
-        return ChatGoogleGenerativeAI(
-            model=rag_conf["chat_model_name"],
-            # 如果需要调整生成时的随机性，可以取消下面注释
-            # temperature=0,
+def create_chat_model():
+    provider = os.getenv("RAG_CHAT_PROVIDER", rag_conf["chat_provider"]).strip().lower()
+    if provider == "codex":
+        return CodexChat(
+            model=os.getenv("RAG_CODEX_MODEL", rag_conf["codex_model"]),
+            timeout=rag_conf["codex_timeout_seconds"],
         )
+    if provider == "gemini":
+        from langchain_google_genai import ChatGoogleGenerativeAI
+        return ChatGoogleGenerativeAI(model=rag_conf["chat_model_name"])
+    raise ValueError(f"Unknown RAG_CHAT_PROVIDER: {provider}")
 
 
-class EmbeddingsFactory(BaseModelFactory):
-    def generator(self) -> Optional[Embeddings]:
-        # 使用 GoogleGenerativeAIEmbeddings
-        return GoogleGenerativeAIEmbeddings(
-            model=rag_conf["embedding_model_name"]
+class LocalEmbeddings(Embeddings):
+    """Use the same pinned encoder for indexing, queries and rewrite comparisons."""
+
+    @cached_property
+    def encoder(self):
+        from sentence_transformers import SentenceTransformer
+        model = SentenceTransformer(
+            model_path(rag_conf["embedding_model_name"], rag_conf["embedding_revision"]),
+            trust_remote_code=False,
         )
+        if model.get_sentence_embedding_dimension() != rag_conf["embedding_dimension"]:
+            raise ValueError("Embedding dimension does not match config/rag.yml")
+        return model
+
+    def embed_documents(self, texts: list[str]) -> list[list[float]]:
+        return self.encoder.encode(
+            texts, normalize_embeddings=True, show_progress_bar=False,
+        ).tolist()
+
+    def embed_query(self, text: str) -> list[float]:
+        return self.embed_documents([rag_conf["embedding_query_prefix"] + text])[0]
 
 
-chat_model = ChatModelFactory().generator()
-embed_model = EmbeddingsFactory().generator()
+chat_model = create_chat_model()
+embed_model = LocalEmbeddings()

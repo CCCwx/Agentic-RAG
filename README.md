@@ -8,9 +8,35 @@
 
 A robust **Agentic RAG** system built with **LangGraph**. Unlike traditional linear RAG chains, this system utilizes a graph-based orchestration with **PostgreSQL-backed long-term memory** to provide adaptive capabilities such as **Intent Routing**, **Corrective RAG (CRAG)**, **Web Search Fallback**, **Hallucination Detection**, and **Utility Checks**. It aims to solve common RAG issues like retrieval inaccuracy, hallucinations, and context insufficiency.
 
+## Local setup
+
+Use Python 3.11 and a current [Codex CLI](https://developers.openai.com/codex/noninteractive/).
+Sign in with ChatGPT using `codex login` if `codex login status` reports no login.
+Run these commands from the repository root in your Python environment.
+
+```powershell
+python -m pip install -r requirements.txt
+python -m rag.vector_store
+python -m streamlit run app.py
+```
+
+The default chat provider runs a separate `codex exec` process per model call.
+Routing, rewriting, knowledge extraction, generation and utility checks send their
+prompts (including applicable history and retrieved text) to OpenAI and use Codex
+quota. This mode is intended for a local, single-user app. It uses a temporary
+working directory, read-only sandbox, disabled shell, plugins, apps and web search,
+and ignores user config. Only the final response is consumed.
+
+- Set `CODEX_BIN` to the CLI executable if it is outside PATH. Set `RAG_CODEX_MODEL` to override the CLI default.
+- To use Gemini for chat, set `RAG_CHAT_PROVIDER=gemini` and `GOOGLE_API_KEY` in `.env`. There is no automatic provider switch.
+- Optional Bright Data web search uses `BRIGHT_DATA_API_KEY` and Node.js. Optional PostgreSQL conversation storage uses `DATABASE_URL`. See `.env.example`.
+- BGE embedding and reranking run locally. The first run downloads about 1.2 GB of pinned model weights. Keep local documents in `data/`. Restart the app after changing documents or index settings.
+- The first retrieval and `python -m rag.vector_store` synchronize the actual Chroma chunk IDs in `.rag/index/`. Model and splitter changes select a new collection. The legacy `chroma_db/` and `md5.text` are ignored.
+- Run the offline regression suite with `python -m pip install pytest` and `python -B -m pytest -q tests`.
+
 ## ✨ Key Features
 * **🧠 Intelligent Intent Routing:** Analyzes user intent before retrieval to decide if RAG is needed and performs **Query Expansion** to improve recall.
-* **💾 Persistent Long-Term Memory:** Integrated **PostgreSQL** to store conversation history and user preferences, enabling cross-session context awareness and personalized interactions.
+* **💾 Conversation history:** Optional **PostgreSQL** storage returns the latest 50 messages for the current thread in chronological order.
 * **⚖️ CRAG (Corrective RAG):** Evaluates retrieved documents using a Reranker model.
     * **Correct:** Uses retrieved documents directly.
     * **Ambiguous:** Combines retrieved documents with Web Search results.
@@ -69,7 +95,8 @@ graph TD
         WebTrigger --> CallMCP["Call MCP Client"]:::process
         DropDocs --> CallMCP
         CallMCP <--> |"Search Query"| WebSearch
-        CallMCP --> Refine["Knowledge Refinement\n(LLM Summarization)"]:::process
+    CallMCP --> Refine["Knowledge Refinement\n(LLM Summarization)"]:::process
+    CallMCP -->|"No evidence"| Insufficient["Insufficient evidence"]:::term
     end
 
     %% --- Stage 4: 生成 ---
@@ -87,6 +114,7 @@ graph TD
         
         SupportCheck -- "Unsupported (<0.3)" --> RetryGen["Retry Generation\n(Max 2 times)"]:::process
         RetryGen --> Generator
+        SupportCheck -->|"Retries exhausted"| Insufficient
         
         SupportCheck -- "Supported" --> UtilityCheck{"Utility Check\n(LLM Judge)"}:::decision
         
@@ -105,3 +133,4 @@ graph TD
     
     %% --- 存储记忆 ---
     End -.-> |"Save Turn"| Postgres
+```

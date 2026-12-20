@@ -72,13 +72,13 @@ def get_recent_messages(thread_id: str, limit: int = 50) -> List[dict]:
                     """
                     SELECT role, content FROM conversation_memory
                     WHERE thread_id = %s
-                    ORDER BY created_at ASC
+                    ORDER BY created_at DESC, id DESC
                     LIMIT %s
                     """,
                     (thread_id, limit),
                 )
                 rows = cur.fetchall()
-            return [{"role": r[0], "content": r[1] or ""} for r in rows]
+            return [{"role": r[0], "content": r[1] or ""} for r in reversed(rows)]
         finally:
             conn.close()
     except Exception as e:

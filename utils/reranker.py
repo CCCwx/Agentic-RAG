@@ -5,12 +5,8 @@ CRAG Evaluator & Hallucination Support Check using bge-reranker.
 """
 from typing import List, Tuple
 import math
-from utils.logger_handler import logger
-
-try:
-    from FlagEmbedding import FlagReranker
-except ImportError:
-    FlagReranker = None
+from model.weights import model_path
+from utils.config_handler import rag_conf
 
 
 def _sigmoid(x: float) -> float:
@@ -25,22 +21,18 @@ class RerankerService:
     """Wrapper for BAAI/bge-reranker: score query-document or answer-document pairs."""
 
     def __init__(self, model_name: str | None = None):
-        if model_name is None:
-            try:
-                from utils.config_handler import rag_conf
-                model_name = rag_conf.get("reranker_model_name", "BAAI/bge-reranker-base")
-            except Exception:
-                model_name = "BAAI/bge-reranker-base"
-        self.model_name = model_name
+        self.model_name = model_name or rag_conf["reranker_model_name"]
         self._model = None
 
     @property
     def model(self):
-        if FlagReranker is None:
-            raise ImportError("Install FlagEmbedding: pip install FlagEmbedding")
         if self._model is None:
+            from FlagEmbedding import FlagReranker
+            path = self.model_name
+            if path == rag_conf["reranker_model_name"]:
+                path = model_path(path, rag_conf["reranker_revision"])
             self._model = FlagReranker(
-                self.model_name,
+                path,
                 use_fp16=True,
             )
         return self._model

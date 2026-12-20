@@ -1,3 +1,12 @@
-chat_model_name: gemini-2.5-flash
-embedding_model_name: models/text-embedding-004
+chat_provider: codex
+# Empty uses the model selected by Codex CLI.
+codex_model: ""
+codex_timeout_seconds: 120
+# Only used when chat_provider is gemini.
+chat_model_name: gemini-3.5-flash-lite
+embedding_model_name: BAAI/bge-small-zh-v1.5
+embedding_revision: 7999e1d3359715c523056ef9478215996d62a620
+embedding_dimension: 512
+embedding_query_prefix: "为这个句子生成表示以用于检索相关文章："
 reranker_model_name: BAAI/bge-reranker-base
+reranker_revision: 2cfc18c9415c912f9d8155881c133215df768a70

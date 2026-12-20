@@ -1,7 +1,5 @@
-from langchain_google_genai import ChatGoogleGenerativeAI
 import asyncio
 from langchain_mcp_adapters.client import MultiServerMCPClient
-from langchain.agents import create_agent
 import os
 from dotenv import load_dotenv
 
@@ -11,12 +9,14 @@ async def setup_bright_data_tools():
     """
     Configure Bright Data MCP client and create LangChain-compatible tools
     """
-    env_vars = os.environ.copy()
     api_key = os.getenv("BRIGHT_DATA_API_KEY")
-    if api_key:
-        env_vars["API_TOKEN"] = api_key
-    else:
-        print("⚠️ Warning: BRIGHT_DATA_API_KEY is missing.")
+    if not api_key:
+        return []
+    allowed = {"PATH", "PATHEXT", "SYSTEMROOT", "WINDIR", "COMSPEC", "HOME",
+               "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "TMPDIR",
+               "HTTPS_PROXY", "HTTP_PROXY", "NO_PROXY"}
+    env_vars = {k: v for k, v in os.environ.items() if k.upper() in allowed}
+    env_vars["API_TOKEN"] = api_key
 
     try:
         client = MultiServerMCPClient(

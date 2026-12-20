@@ -59,6 +59,8 @@ SUPPORT_THRESHOLD = 0.3
 QUERY_SIM_THRESHOLD = 0.9
 MAX_HALLUCI_GENERATE = 2
 MAX_OVERALL_GENERATE = 2
+INSUFFICIENT_EVIDENCE = "现有资料不足以验证答案，请补充可靠资料或进一步说明问题。"
+UNRESOLVED = "暂时无法可靠地回答这个问题，请补充信息或换一种问法。"
 
 # 工作流阶段标签（用于实时进度展示）
 STAGE_LABELS = {
@@ -205,8 +207,6 @@ def stage1_routing(state: RAGState) -> RAGState:
     if not isinstance(queries, list):
         queries = [queries] if queries else [query]
     query_list = [query] + [q for q in queries if q and str(q).strip() and str(q).strip() != query][:1]
-    if len(query_list) == 1:
-        query_list = [query, query]
     return {
         **state,
         "intent": intent,
@@ -229,6 +229,8 @@ def stage2_evaluate_crag(state: RAGState) -> RAGState:
     if not docs:
         return {
             **state,
+            "refined_context": "",
+            "web_results": [],
             "crag_score": 0.0,
             "crag_decision": "Incorrect",
             "need_web_search": True,
@@ -278,22 +280,17 @@ def stage3_web_search(state: RAGState) -> RAGState:
     web_results = web_search(query_list)
     decision = state.get("crag_decision", "Incorrect")
     refined = state.get("refined_context", "")
-    # Web Search 可能因接口/网络导致返回空：为空时回退策略
+    # Only actual evidence can be passed to generation and support checking.
     if not web_results:
-        warning = "材料不足（网络检索失败或无结果），可能有误，请详细辨别。"
-        if decision == "Ambiguous":
-            # Ambiguous 已经有向量库 refinement，直接用它并附加提示
-            new_docs = state.get("documents", [])
-            new_context = (refined + "\n\n" + warning).strip() if refined else warning
-        else:
-            # Incorrect 时向量库资料不可靠且 web 为空：不编造，直接用提示（让生成阶段说明材料不足）
-            new_docs = []
-            new_context = warning
+        if decision != "Ambiguous" or not state.get("documents"):
+            return {
+                **state, "web_results": [], "documents": [], "refined_context": "",
+                "answer": "", "final_answer": INSUFFICIENT_EVIDENCE,
+                "need_web_search": False, "next_stage": "end",
+            }
         return {
             **state,
             "web_results": [],
-            "documents": new_docs,
-            "refined_context": new_context,
             "need_web_search": False,
             "next_stage": "generate",
         }
@@ -364,30 +361,26 @@ def stage4_generate(state: RAGState) -> RAGState:
 
 # --- Stage 5: Reflection — Support Check (hallucination) ---
 def stage5_support_check(state: RAGState) -> RAGState:
-    """用「生成时实际喂给模型的 context」与 answer 算分，而不是 raw documents。"""
-    answer = state["answer"]
-    # 与 stage4_generate 一致：优先 refined_context，否则用 documents 拼接
-    refined = state.get("refined_context") or ""
-    docs = state.get("documents", [])
-    if refined:
-        context_used = refined
-    elif docs:
-        context_used = "\n\n".join(d.page_content for d in docs)
-    else:
+    """Gate retrieval answers on original evidence, even after the last retry."""
+    if state["intent"] == "No Retrieval":
         return {**state, "support_scores": [], "next_stage": "utility_check"}
-    reranker = _get_reranker()
-    # (answer, context_used) 一对，得到一个分数
-    scores = reranker.support_scores(answer, [context_used])
-    supported = reranker.is_supported(answer, [context_used], threshold=SUPPORT_THRESHOLD)
+    docs = [d.page_content for d in state.get("documents", []) if d.page_content.strip()]
+    answer = state["answer"].strip()
+    scores = _get_reranker().support_scores(answer, docs) if docs and answer else []
+    if scores and max(scores) >= SUPPORT_THRESHOLD:
+        return {**state, "support_scores": scores, "next_stage": "utility_check"}
     halluci = state.get("halluci_generate_counter", 0)
-    if not supported and halluci < MAX_HALLUCI_GENERATE:
+    if docs and halluci < MAX_HALLUCI_GENERATE:
         return {
             **state,
             "support_scores": scores,
             "next_stage": "generate",
             "halluci_generate_counter": halluci + 1,
         }
-    return {**state, "support_scores": scores, "next_stage": "utility_check"}
+    return {
+        **state, "support_scores": scores, "answer": "",
+        "final_answer": INSUFFICIENT_EVIDENCE, "next_stage": "end",
+    }
 
 
 # --- Stage 5: Utility Check ---
@@ -401,8 +394,13 @@ def stage5_utility_check(state: RAGState) -> RAGState:
 
     def _utility_fallback() -> UtilityResponse:
         raw = (prompt | chat_model | StrOutputParser()).invoke(inputs) or ""
-        resp = "Useful" if "Useful" in str(raw) else "Not Useful"
-        return UtilityResponse(response=resp)  # type: ignore[arg-type]
+        label = raw.strip()
+        if label.startswith("{"):
+            try:
+                return UtilityResponse.model_validate_json(label)
+            except ValueError:
+                pass
+        return UtilityResponse(response="Useful" if label == "Useful" else "Not Useful")
 
     util_result = invoke_structured_with_retry(
         prompt=prompt,
@@ -417,24 +415,23 @@ def stage5_utility_check(state: RAGState) -> RAGState:
     overall = state.get("overall_generate_counter", 0)
     if utility == "Useful":
         return {**state, "utility": utility, "final_answer": answer, "next_stage": "end"}
-    if overall >= MAX_OVERALL_GENERATE:
-        final = (answer or "") + "\n\n(已达最大重试次数，若仍不满意可重新提问。)"
-        return {**state, "utility": utility, "final_answer": final, "next_stage": "end"}
+    if state["intent"] == "No Retrieval" or overall >= MAX_OVERALL_GENERATE:
+        return {**state, "utility": utility, "answer": "", "final_answer": UNRESOLVED, "next_stage": "end"}
     # Not Useful: rewrite query -> Rewritten_Query_2, compare with Rewritten_Query_1
     exp_prompt = load_query_expansion_prompt()
     exp_template = PromptTemplate.from_template(exp_prompt)
-    raw = exp_template | chat_model | StrOutputParser()
-    raw_str = raw.invoke({"query": query})
-    try:
-        obj = json.loads(raw_str)
-        rew2 = (obj.get("queries") or [query])[0]
-    except Exception:
-        rew2 = query
+    expansion = invoke_structured_with_retry(
+        prompt=exp_template, model=chat_model, schema=ExpandedQueriesResponse,
+        inputs={"query": query}, retries=1,
+        fallback=lambda: ExpandedQueriesResponse(queries=[query]),
+    )
+    rew2 = expansion.queries[0].strip() or query
+    query_list = list(dict.fromkeys([query, rew2]))
     rew1 = state.get("rewritten_query_1", query)
     sim = query_similarity(rew1, rew2)
     if sim >= QUERY_SIM_THRESHOLD:
         # Path B: web search only, then generate
-        web_results = web_search([query, rew2])
+        web_results = web_search(query_list)
         # 对 web results 做去重与精炼，避免上下文膨胀
         web_kept = web_results
         if len(web_results) >= 2:
@@ -467,7 +464,7 @@ def stage5_utility_check(state: RAGState) -> RAGState:
         "rewritten_query_2": rew2,
         "query_sim": sim,
         "overall_generate_counter": overall + 1,
-        "query_list": [query, rew2],
+        "query_list": query_list,
         "rewritten_query_1": rew2,
         "next_stage": "retrieve",
     }
@@ -505,6 +502,8 @@ def build_rag_graph():
 
     def after_support(state: RAGState):
         n = state.get("next_stage", "utility_check")
+        if n == "end":
+            return END
         # ["stage4_generate", "stage5_utility_check"] -> 0 or 1
         if n == "generate":
             return "stage4_generate"
@@ -522,9 +521,12 @@ def build_rag_graph():
     workflow.add_conditional_edges("stage1_routing", after_routing, ["stage2_retrieve", "stage4_generate"])
     workflow.add_edge("stage2_retrieve", "stage2_evaluate_crag")
     workflow.add_conditional_edges("stage2_evaluate_crag", after_evaluate, ["stage3_web_search", "stage4_generate"])
-    workflow.add_edge("stage3_web_search", "stage4_generate")
+    workflow.add_conditional_edges(
+        "stage3_web_search", lambda s: s["next_stage"],
+        {"generate": "stage4_generate", "end": END},
+    )
     workflow.add_edge("stage4_generate", "stage5_support_check")
-    workflow.add_conditional_edges("stage5_support_check", after_support, ["stage4_generate", "stage5_utility_check"])
+    workflow.add_conditional_edges("stage5_support_check", after_support, [END, "stage4_generate", "stage5_utility_check"])
     workflow.add_conditional_edges("stage5_utility_check", after_utility, [END, "stage4_generate", "stage2_retrieve"])
 
     return workflow.compile(checkpointer=MemorySaver())
@@ -539,7 +541,7 @@ def run_rag(
     config = {"configurable": {"thread_id": thread_id or "default"}}
     history_str = _format_chat_history(chat_history or [])
     final_state = graph.invoke(_initial_state(query, chat_history=history_str), config=config)
-    return (final_state or {}).get("final_answer") or (final_state or {}).get("answer") or ""
+    return (final_state or {}).get("final_answer") or UNRESOLVED
 
 
 def run_rag_stream(
@@ -578,7 +580,7 @@ def run_rag_stream(
         # 流结束后从 checkpoint 取最终状态（兼容 .values 或直接为 dict）
         state = graph.get_state(config)
         values = getattr(state, "values", state) if state else {}
-        answer = (values or {}).get("final_answer") or (values or {}).get("answer") or ""
+        answer = (values or {}).get("final_answer") or UNRESOLVED
     except Exception as e:
         logger.exception("run_rag_stream error")
         answer = f"[执行出错: {e}]"
