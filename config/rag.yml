@@ -10,3 +10,8 @@ embedding_dimension: 512
 embedding_query_prefix: "为这个句子生成表示以用于检索相关文章："
 reranker_model_name: BAAI/bge-reranker-base
 reranker_revision: 2cfc18c9415c912f9d8155881c133215df768a70
+retrieval:
+  keep_top_k: 3
+  min_relevance: 0.30
+  correct_threshold: 0.70
+  expansion_weight: 0.25

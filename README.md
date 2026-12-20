@@ -35,11 +35,11 @@ and ignores user config. Only the final response is consumed.
 - Run the offline regression suite with `python -m pip install pytest` and `python -B -m pytest -q tests`.
 
 ## ✨ Key Features
-* **🧠 Intelligent Intent Routing:** Analyzes user intent before retrieval to decide if RAG is needed and performs **Query Expansion** to improve recall.
+* **🧠 Intent routing and follow-ups:** Retrieval requests with history get one extra model step to resolve references. The standalone question drives expansion, retrieval, refinement and utility checks. Generation still receives the original message and history. When web search is enabled, search queries can include the resolved subject from earlier turns.
 * **💾 Conversation history:** Optional **PostgreSQL** storage returns the latest 50 messages for the current thread in chronological order.
-* **⚖️ CRAG (Corrective RAG):** Evaluates retrieved documents using a Reranker model.
-    * **Correct:** Uses retrieved documents directly.
-    * **Ambiguous:** Combines retrieved documents with Web Search results.
+* **⚖️ CRAG (Corrective RAG):** Scores each candidate against the standalone question and an optional expansion in one batch. The graph stores all candidate scores and selection flags in `document_scores`.
+    * **Correct:** Refines selected evidence when both the mean retained score and at least one standalone score reach the strong threshold.
+    * **Ambiguous:** Keeps filtered evidence and requests web search when either condition fails.
     * **Incorrect:** Discards retrieved documents and relies solely on Web Search.
 * **🌐 Web Search Enhancement (MCP):** Integrates **Model Context Protocol (MCP)** and **Bright Data** to fetch fresh information when the local knowledge base is insufficient.
 * **🛡️ Self-Reflection & Hallucination Check:**
@@ -47,6 +47,15 @@ and ignores user config. Only the final response is consumed.
     * **Utility Check:** Evaluates if the answer actually addresses the user's query. If not, it rewrites the query and retries.
 * **📝 Knowledge Refinement:** Extracts core bullet points from verbose documents to reduce context noise.
 * **💬 Streaming UI:** A Streamlit-based chat interface that visualizes the Agent's thought process (Graph execution path) in real-time.
+
+## Retrieval evaluation
+
+Run `python -B -m evaluation.retrieval --output .rag/retrieval.json` with cached BGE weights.
+The [benchmark and results](evaluation/README.md) compare the old workflow, reranking
+on identical candidates, and the new pipeline. The benchmark uses an isolated in-memory
+Chroma collection, recorded follow-up rewrites and fixed expansions. It makes no chat
+or web search calls. Configure per-query depth in `config/chroma.yml` and ranking
+thresholds, expansion weight and retained document limit in `config/rag.yml`.
 
 ## 🏗️ System Architecture (Workflow)
 
@@ -76,7 +85,8 @@ graph TD
     subgraph Stage1 [Stage 1: Pre-Retrieval]
         Start --> Intent{"Intent Routing"}:::decision
         Intent -- "Chat / Self-Ref" --> NoRetrieval["Pass Through"]:::process
-        Intent -- "External Knowledge" --> Rewriter["Query Expansion\n(Generate 2 Queries)"]:::process
+        Intent -- "External Knowledge" --> Resolve["Resolve references if history exists"]:::process
+        Resolve --> Rewriter["Standalone query + optional expansion"]:::process
     end
 
     %% --- Stage 2: 检索与评估 ---
@@ -84,10 +94,11 @@ graph TD
         Rewriter --> MultiRetrieve["Multi-Query Retrieval"]:::process
         MultiRetrieve <--> |"Fetch Top-k Docs"| Chroma
         
-        MultiRetrieve --> CRAG{"CRAG Evaluator\n(Reranker Model)"}:::decision
-        CRAG -- "Correct (>0.7)" --> FilterDocs["Keep High Quality Docs"]:::process
-        CRAG -- "Ambiguous (0.3-0.7)" --> WebTrigger["Keep Partial + Trigger Search"]:::process
-        CRAG -- "Incorrect (<0.3)" --> DropDocs["Drop Docs + Trigger Search"]:::process
+        MultiRetrieve --> Rank["Deduplicate, rerank and filter"]:::process
+        Rank --> CRAG{"CRAG evidence assessment"}:::decision
+        CRAG -- "Correct" --> FilterDocs["Refine selected evidence"]:::process
+        CRAG -- "Ambiguous" --> WebTrigger["Keep Partial + Trigger Search"]:::process
+        CRAG -- "Incorrect" --> DropDocs["Drop Docs + Trigger Search"]:::process
     end
 
     %% --- Stage 3: 网络搜索 ---

@@ -1,0 +1,24 @@
+{"id":"v42","query":"星核 v4.2 的冷却剂压力阈值是多少？","expansion":"NovaCore 4.2 冷却剂压力限制","relevant":["nova-42"]}
+{"id":"v30","query":"星核系统 v3.0 低于多少压力会触发紧急抑制？","expansion":"星核 v3.0 冷却剂压力阈值","relevant":["nova-30"]}
+{"id":"power","query":"NC-Hyperion v4.2 的额定功率是多少？","expansion":"NC-Hyperion v4.2 输出功率","relevant":["nova-power"]}
+{"id":"polar","query":"星核系统部署在南纬 75 度需要什么附加装备？","expansion":"NovaCore 南极地区安装要求","relevant":["nova-service"]}
+{"id":"delay","query":"星核的天枢模块延迟是多少？","expansion":"天枢响应时间","relevant":["nova-control"]}
+{"id":"orbit","query":"星环的核心工作温度为多少？","expansion":"Orbit 核心温度","relevant":["orbit-power"]}
+{"id":"warranty","query":"星河 X12 整机保修多少个月？","expansion":"星河 X12 整机保修期限","relevant":["x12-warranty"]}
+{"id":"filter","query":"X10 的滤芯能用水清洗吗？","expansion":"星河 X10 滤芯清洁方法","relevant":["x10-filter"]}
+{"id":"error","query":"星河 X12 报 E17 要怎么处理？","expansion":"X12 故障代码 E17","relevant":["x12-error"]}
+{"id":"reset","query":"Atlas 空气净化器如何复位？","expansion":"远山净化器滤芯复位操作","relevant":["atlas-error"]}
+{"id":"consumable","query":"远山 Atlas 滤芯在保修范围内吗？","expansion":"Atlas 耗材保修政策","relevant":["atlas-warranty"]}
+{"id":"compare-pressure","query":"星核 v4.2 和 v3.0 的压力阈值各是多少？","expansion":"星核冷却剂压力阈值版本对比","relevant":["nova-42","nova-30"]}
+{"id":"compare-filter","query":"星河 X10 和 X12 的滤芯更换周期有什么不同？","expansion":"对比星河 X10 X12 滤芯寿命","relevant":["x10-filter","x12-filter"]}
+{"id":"two-attributes","query":"星河 X12 的保修时长和滤芯更换周期分别是多少？","expansion":"X12 保修期限和换滤芯时间","relevant":["x12-warranty","x12-filter"]}
+{"id":"follow-temp","query":"它的核心工作温度是多少？","expansion":"核心区工作温度","relevant":["orbit-power"],"history":"介绍一下星环 Orbit 系统。","standalone":"星环 Orbit 系统的核心工作温度是多少？"}
+{"id":"follow-service","query":"它的维护周期呢？","expansion":"常规维护间隔","relevant":["nova-service"],"history":"我想了解星核 NovaCore 系统。","standalone":"星核 NovaCore 系统的维护周期是多久？"}
+{"id":"follow-replace","query":"它的滤芯多久换一次？","expansion":"滤芯更换周期","relevant":["atlas-filter"],"history":"介绍一下远山 Atlas 净化器。","standalone":"远山 Atlas 净化器的滤芯多久换一次？"}
+{"id":"follow-error","query":"那 E17 是什么意思？","expansion":"E17 故障码含义","relevant":["x10-error"],"history":"我家用的是星河 X10 扫地机器人。","standalone":"星河 X10 扫地机器人的 E17 是什么意思？"}
+{"id":"follow-warranty","query":"那它保修多长时间？","expansion":"整机质保期","relevant":["x10-warranty"],"history":"我想了解星河 X10 扫地机器人。","standalone":"星河 X10 扫地机器人保修多长时间？"}
+{"id":"follow-version","query":"那 v3.0 呢？","expansion":"v3.0 版本参数","relevant":["nova-30"],"history":"星核 v4.2 的冷却剂压力阈值是多少？","standalone":"星核 v3.0 的冷却剂压力阈值是多少？"}
+{"id":"absent-price","query":"星河 X12 的官方售价是多少？","expansion":"星河 X12 零售价","relevant":[]}
+{"id":"absent-sound","query":"远山 Atlas 的运行噪声是多少分贝？","expansion":"Atlas 噪声值","relevant":[]}
+{"id":"absent-factory","query":"星核系统生产工厂在哪个城市？","expansion":"NovaCore 工厂地址","relevant":[]}
+{"id":"out-of-domain","query":"海豚每天睡几个小时？","expansion":"海豚睡眠时长","relevant":[]}

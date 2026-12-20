@@ -3,7 +3,6 @@ Schema for enforcing structured agent / LLM outputs in the RAG workflow.
 """
 from pydantic import BaseModel, Field
 from typing import List, Literal
-from langchain_core.prompts import PromptTemplate
 
 
 # --- Stage 1: Intent routing ---
@@ -13,6 +12,11 @@ class IntentResponse(BaseModel):
         ...,
         description="One of: 'No Retrieval' or 'Retrieval Needed'."
     )
+
+
+class StandaloneQueryResponse(BaseModel):
+    """Resolve the subject of a follow-up without answering the question."""
+    query: str = Field(min_length=1)
 
 
 # --- Stage 1: Query expansion ---

@@ -11,9 +11,11 @@ from langgraph.checkpoint.memory import MemorySaver
 
 from model.factory import chat_model
 from rag.vector_store import VectorStoreService
+from rag.crag import DocumentScore, evaluate_documents
+from rag.query import contextualize, search_queries
+from utils.config_handler import chroma_conf
 from utils.prompt_loader import (
     load_intent_routing_prompt,
-    load_query_expansion_prompt,
     load_generation_prompt,
     load_utility_check_prompt,
 )
@@ -22,17 +24,18 @@ from utils.similarity import query_similarity
 from utils.knowledge_refinement import refine_documents
 from utils.retrieval_utils import multi_query_retrieve
 from agent.agent_tool.web_search import web_search
-from schema.schema import IntentResponse, ExpandedQueriesResponse, UtilityResponse
+from schema.schema import IntentResponse, UtilityResponse
 from utils.logger_handler import logger
 from utils.structured_call import invoke_structured_with_retry
-import json
 import sys
 
 # --- State ---
 class RAGState(TypedDict, total=False):
     chat_history: str  # 多轮对话历史（格式化为字符串），用于意图路由与生成
     query: str
-    query_list: List[str] #初始query + rewrite query
+    standalone_query: str
+    query_list: List[str]  # standalone question and optional expansion
+    document_scores: List[DocumentScore]
     intent: str #对用于意图的分类
     documents: List[Document] #stage1的从向量数据库检索到的原始文档列表
     refined_context: str # 
@@ -53,8 +56,6 @@ class RAGState(TypedDict, total=False):
 
 
 # --- Constants ---
-CRAG_CORRECT_THRESHOLD = 0.7
-CRAG_AMBIGUOUS_THRESHOLD = 0.3
 SUPPORT_THRESHOLD = 0.3
 QUERY_SIM_THRESHOLD = 0.9
 MAX_HALLUCI_GENERATE = 2
@@ -65,6 +66,7 @@ UNRESOLVED = "暂时无法可靠地回答这个问题，请补充信息或换一
 # 工作流阶段标签（用于实时进度展示）
 STAGE_LABELS = {
     "stage1_routing": "阶段1：意图路由 (Pre-Retrieval & Routing)",
+    "stage1_prepare_queries": "阶段1：问题补全与检索扩展",
     "stage2_retrieve": "阶段2：检索 (Retrieval)",
     "stage2_evaluate_crag": "阶段2：CRAG 评估 (Evaluator)",
     "stage3_web_search": "阶段3：网络搜索 (Web Search)",
@@ -82,6 +84,8 @@ def _print_stage_debug(node_name: str, update: dict) -> None:
     if node_name == "stage1_routing":
         out.write("\n[终端] === 阶段1 输出 ===\n")
         out.write(f"  intent: {update.get('intent', '')}\n")
+        out.flush()
+    elif node_name == "stage1_prepare_queries":
         out.write(f"  query_list: {update.get('query_list', [])}\n")
         out.write(f"  rewrite_query_1: {update.get('rewritten_query_1', '')}\n")
         out.flush()
@@ -94,6 +98,8 @@ def _print_stage_debug(node_name: str, update: dict) -> None:
         out.write("\n[终端] === 阶段2 CRAG 评估输出 ===\n")
         out.write(f"  crag_score: {update.get('crag_score', 0)}\n")
         out.write(f"  crag_decision: {update.get('crag_decision', '')}\n")
+        for row in update.get("document_scores", []):
+            out.write(f"  candidate {row['candidate_index']} score={row['score']:.3f} kept={row['selected']}\n")
         out.write(f"  need_web_search: {update.get('need_web_search', False)}\n")
         out.flush()
     elif node_name == "stage5_support_check":
@@ -139,11 +145,13 @@ def _format_chat_history(messages: list) -> str:
     for m in messages:
         role = (m.get("role") or "user").strip()
         content = (m.get("content") or "").strip()
+        if role == "assistant" and content.startswith("▶"):
+            content = content.partition("--- 回答 ---")[2].strip() or content
         if not content:
             continue
         label = "user" if role == "user" else "AI Assistant"
         lines.append(f"{label}: {content}")
-    return "\n".join(lines) if lines else "(No )"
+    return "\n".join(lines) if lines else "(No chat history.)"
 
 
 # --- Stage 1: Pre-Retrieval & Routing ---
@@ -178,40 +186,17 @@ def stage1_routing(state: RAGState) -> RAGState:
             "refined_context": "",
             "next_stage": "generate",
         }
-    # Query expansion: 1-2 rewritten queries
-    exp_prompt = load_query_expansion_prompt()
-    exp_template = PromptTemplate.from_template(exp_prompt)
+    return {**state, "intent": intent, "next_stage": "prepare_queries"}
 
-    def _expansion_fallback() -> ExpandedQueriesResponse:
-        raw = (exp_template | chat_model | StrOutputParser()).invoke({"query": query}) or ""
-        try:
-            obj = json.loads(raw) if isinstance(raw, str) else {}
-            qs = obj.get("queries") if isinstance(obj, dict) else None
-            if isinstance(qs, list) and qs:
-                cleaned = [str(x).strip() for x in qs[:2] if str(x).strip()]
-                if cleaned:
-                    return ExpandedQueriesResponse(queries=cleaned)
-        except Exception:
-            pass
-        return ExpandedQueriesResponse(queries=[query])
 
-    exp_result = invoke_structured_with_retry(
-        prompt=exp_template,
-        model=chat_model,
-        schema=ExpandedQueriesResponse,
-        inputs={"query": query},
-        retries=1,
-        fallback=_expansion_fallback,
-    )
-    queries = (exp_result.queries or [query]) if exp_result else [query]
-    if not isinstance(queries, list):
-        queries = [queries] if queries else [query]
-    query_list = [query] + [q for q in queries if q and str(q).strip() and str(q).strip() != query][:1]
+def stage1_prepare_queries(state: RAGState) -> RAGState:
+    """Keep the original question for the user-facing answer."""
+    standalone = contextualize(state["query"], state.get("chat_history", ""), chat_model)
+    queries = search_queries(standalone, chat_model)
     return {
-        **state,
-        "intent": intent,
-        "query_list": query_list[:2],
-        "rewritten_query_1": query_list[1] if len(query_list) > 1 else query,
+        "standalone_query": standalone,
+        "query_list": queries,
+        "rewritten_query_1": queries[-1],
         "next_stage": "retrieve",
     }
 
@@ -219,55 +204,23 @@ def stage1_routing(state: RAGState) -> RAGState:
 # --- Stage 2: Retrieval & CRAG Evaluator ---
 def stage2_retrieve(state: RAGState) -> RAGState:
     vs = _get_vector_store()
-    docs = multi_query_retrieve(vs.vector_store, state["query_list"], k_per_query=2)
-    return {**state, "documents": docs, "next_stage": "evaluate_crag"}
+    docs = multi_query_retrieve(vs.vector_store, state["query_list"], k_per_query=chroma_conf["k"])
+    return {
+        "documents": docs, "document_scores": [], "web_results": [],
+        "refined_context": "", "next_stage": "evaluate_crag",
+    }
 
 
 def stage2_evaluate_crag(state: RAGState) -> RAGState:
-    query = state["query"]
-    docs = state["documents"]
-    if not docs:
-        return {
-            **state,
-            "refined_context": "",
-            "web_results": [],
-            "crag_score": 0.0,
-            "crag_decision": "Incorrect",
-            "need_web_search": True,
-            "next_stage": "web_search",
-        }
-    sys.stdout.write("\n[终端] 阶段2 CRAG 评估中（Reranker 首次加载或计分可能较慢，请稍候）...\n")
-    sys.stdout.flush()
-    reranker = _get_reranker()
-    doc_texts = [d.page_content for d in docs]
-    # 原始 query + documents 与 rewrite_query_1 + documents 都评估，取最高分
-    score_orig = reranker.crag_max_score(query, doc_texts)
-    rew1 = state.get("rewritten_query_1") or query
-    score_rew1 = reranker.crag_max_score(rew1, doc_texts)
-    max_score = max(score_orig, score_rew1)
-    sys.stdout.write("[终端] CRAG 计分完成，开始知识提炼...\n")
-    sys.stdout.flush()
-    if max_score > CRAG_CORRECT_THRESHOLD:
-        decision = "Correct"
-        need_web = False
-        refined = refine_documents(query, docs)
-        keep_docs = docs
-    elif max_score >= CRAG_AMBIGUOUS_THRESHOLD:
-        decision = "Ambiguous"
-        need_web = True
-        keep_docs = docs[:2]
-        refined = refine_documents(query, keep_docs)
-    else:
-        decision = "Incorrect"
-        need_web = True
-        keep_docs = []
-        refined = ""
+    result = evaluate_documents(state["documents"], state["query_list"], _get_reranker())
+    need_web = result.decision != "Correct"
+    query = state.get("standalone_query") or state["query"]
     return {
-        **state,
-        "documents": keep_docs,
-        "refined_context": refined,
-        "crag_score": max_score,
-        "crag_decision": decision,
+        "documents": result.documents,
+        "document_scores": result.ranking,
+        "refined_context": refine_documents(query, result.documents) if result.documents else "",
+        "crag_score": result.score,
+        "crag_decision": result.decision,
         "need_web_search": need_web,
         "next_stage": "web_search" if need_web else "generate",
     }
@@ -275,7 +228,7 @@ def stage2_evaluate_crag(state: RAGState) -> RAGState:
 
 # --- Stage 3: Web Search ---
 def stage3_web_search(state: RAGState) -> RAGState:
-    query = state["query"]
+    query = state.get("standalone_query") or state["query"]
     query_list = state["query_list"]
     web_results = web_search(query_list)
     decision = state.get("crag_decision", "Incorrect")
@@ -385,7 +338,7 @@ def stage5_support_check(state: RAGState) -> RAGState:
 
 # --- Stage 5: Utility Check ---
 def stage5_utility_check(state: RAGState) -> RAGState:
-    query = state["query"]
+    query = state.get("standalone_query") or state["query"]
     answer = state["answer"]
     prompt_text = load_utility_check_prompt()
     prompt = PromptTemplate.from_template(prompt_text)
@@ -417,16 +370,8 @@ def stage5_utility_check(state: RAGState) -> RAGState:
         return {**state, "utility": utility, "final_answer": answer, "next_stage": "end"}
     if state["intent"] == "No Retrieval" or overall >= MAX_OVERALL_GENERATE:
         return {**state, "utility": utility, "answer": "", "final_answer": UNRESOLVED, "next_stage": "end"}
-    # Not Useful: rewrite query -> Rewritten_Query_2, compare with Rewritten_Query_1
-    exp_prompt = load_query_expansion_prompt()
-    exp_template = PromptTemplate.from_template(exp_prompt)
-    expansion = invoke_structured_with_retry(
-        prompt=exp_template, model=chat_model, schema=ExpandedQueriesResponse,
-        inputs={"query": query}, retries=1,
-        fallback=lambda: ExpandedQueriesResponse(queries=[query]),
-    )
-    rew2 = expansion.queries[0].strip() or query
-    query_list = list(dict.fromkeys([query, rew2]))
+    query_list = search_queries(query, chat_model)
+    rew2 = query_list[-1]
     rew1 = state.get("rewritten_query_1", query)
     sim = query_similarity(rew1, rew2)
     if sim >= QUERY_SIM_THRESHOLD:
@@ -475,6 +420,7 @@ def build_rag_graph():
     workflow = StateGraph(RAGState)
 
     workflow.add_node("stage1_routing", stage1_routing)
+    workflow.add_node("stage1_prepare_queries", stage1_prepare_queries)
     workflow.add_node("stage2_retrieve", stage2_retrieve)
     workflow.add_node("stage2_evaluate_crag", stage2_evaluate_crag)
     workflow.add_node("stage3_web_search", stage3_web_search)
@@ -485,12 +431,9 @@ def build_rag_graph():
     workflow.set_entry_point("stage1_routing")
 
     def after_routing(state: RAGState):
-        n = state.get("next_stage", "retrieve")
-        # ["stage2_retrieve", "stage4_generate"] -> 0 or 1
-        if n == "generate":
+        if state["next_stage"] == "generate":
             return "stage4_generate"
-        return "stage2_retrieve"
-        #return 1 if n == "generate" else 0
+        return "stage1_prepare_queries"
 
     def after_evaluate(state: RAGState):
         n = state.get("next_stage", "generate")
@@ -518,7 +461,8 @@ def build_rag_graph():
             return "stage4_generate"
         return "stage2_retrieve"
 
-    workflow.add_conditional_edges("stage1_routing", after_routing, ["stage2_retrieve", "stage4_generate"])
+    workflow.add_conditional_edges("stage1_routing", after_routing, ["stage1_prepare_queries", "stage4_generate"])
+    workflow.add_edge("stage1_prepare_queries", "stage2_retrieve")
     workflow.add_edge("stage2_retrieve", "stage2_evaluate_crag")
     workflow.add_conditional_edges("stage2_evaluate_crag", after_evaluate, ["stage3_web_search", "stage4_generate"])
     workflow.add_conditional_edges(
@@ -592,7 +536,9 @@ def run_rag_stream(
 def _initial_state(query: str, chat_history: str = "") -> RAGState:
     return {
         "query": query,
+        "standalone_query": query,
         "chat_history": chat_history or "(无)",
+        "document_scores": [],
         "query_list": [],
         "intent": "",
         "documents": [],

@@ -54,6 +54,12 @@ def load_intent_routing_prompt():
     path = get_abs_path(prompts_conf["intent_routing_prompt_path"])
     return open(path, "r", encoding="utf-8").read()
 
+def load_contextualize_prompt():
+    path = get_abs_path(prompts_conf["contextualize_prompt_path"])
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 #重写query
 def load_query_expansion_prompt():
     path = get_abs_path(prompts_conf["query_expansion_prompt_path"])

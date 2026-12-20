@@ -10,7 +10,8 @@ from langchain_core.runnables import RunnableLambda
 
 from agent import corrective_graph as graph
 from model.codex_cli import CodexChat
-from schema.schema import RefinedBulletsResponse
+from schema.schema import ExpandedQueriesResponse, RefinedBulletsResponse, StandaloneQueryResponse
+from utils.config_handler import chroma_conf
 from utils import knowledge_refinement, postgres_memory
 from utils.prompt_loader import load_knowledge_refinement_prompt
 
@@ -41,22 +42,26 @@ def test_refinement_failure_uses_source():
 def services(monkeypatch):
     calls = Mock()
     calls.retrieve.return_value = [Document(page_content="source evidence")]
-    calls.reranker.crag_max_score.return_value = 0.95
+    calls.reranker.compute_scores.return_value = [0.95]
     calls.reranker.support_scores.return_value = [0.9]
     calls.web.return_value = []
     calls.generate.return_value = "draft"
     calls.judge.return_value = "Useful"
     calls.intent.return_value = "Retrieval Needed"
+    calls.contextualize.return_value = "standalone"
+    calls.expand.return_value = ["query"]
 
     def complete(prompt, schema=None):
         if schema is None:
-            return calls.generate()
+            return calls.generate(prompt.to_string())
         if schema is graph.IntentResponse:
             return schema(response=calls.intent()).model_dump_json()
-        if schema is graph.ExpandedQueriesResponse:
-            return schema(queries=["query"]).model_dump_json()
+        if schema is StandaloneQueryResponse:
+            return schema(query=calls.contextualize(prompt.to_string())).model_dump_json()
+        if schema is ExpandedQueriesResponse:
+            return schema(queries=calls.expand(prompt.to_string())).model_dump_json()
         if schema is graph.UtilityResponse:
-            return schema(response=calls.judge()).model_dump_json()
+            return schema(response=calls.judge(prompt.to_string())).model_dump_json()
         assert schema is RefinedBulletsResponse
         return schema(bullets=["summary"]).model_dump_json()
 
@@ -103,9 +108,39 @@ def test_missing_evidence_ends_without_generation(services):
 def test_history_only_does_not_escalate_to_web(services):
     services.intent.return_value = "No Retrieval"
     services.judge.return_value = "Not Useful"
-    assert graph.run_rag("query") == graph.UNRESOLVED
+    assert graph.run_rag("query", chat_history=[{"role": "user", "content": "history"}]) == graph.UNRESOLVED
+    services.contextualize.assert_not_called()
+    services.expand.assert_not_called()
     services.web.assert_not_called()
     services.retrieve.assert_not_called()
+
+
+def test_followup_uses_standalone_for_search_and_retry_but_keeps_user_question(services, monkeypatch):
+    history = graph._format_chat_history([
+        {"role": "user", "content": "我问的是 X10"},
+        {"role": "assistant", "content": "▶ 检索\n--- 回答 ---\n\n请继续"},
+    ])
+    services.contextualize.return_value = "X10 保修多久？"
+    services.expand.side_effect = [["X10 质保"], ["X10 保修期"]]
+    services.reranker.compute_scores.return_value = [0.9, 0.8]
+    services.judge.side_effect = ["Not Useful", "Useful"]
+    monkeypatch.setattr(graph, "query_similarity", lambda *_: 0.1)
+    state = graph.build_rag_graph().invoke(
+        graph._initial_state("它保修多久？", history), {"configurable": {"thread_id": "followup"}},
+    )
+    assert state["query"] == "它保修多久？"
+    assert state["standalone_query"] == "X10 保修多久？"
+    assert services.contextualize.call_count == 1
+    assert "我问的是 X10" in services.contextualize.call_args.args[0]
+    assert "▶" not in services.contextualize.call_args.args[0]
+    for call in services.expand.call_args_list + services.judge.call_args_list:
+        assert state["standalone_query"] in call.args[0]
+    for call, rewrite in zip(services.retrieve.call_args_list, ["X10 质保", "X10 保修期"], strict=True):
+        assert call.args[1] == [state["standalone_query"], rewrite]
+        assert call.kwargs["k_per_query"] == chroma_conf["k"]
+    assert state["query"] in services.generate.call_args.args[0]
+    assert state["document_scores"][0]["selected"]
+    assert state["final_answer"] == "draft"
 
 
 def test_retry_uses_structured_query_and_checks_new_answer(services, monkeypatch):
@@ -121,7 +156,7 @@ def test_retry_uses_structured_query_and_checks_new_answer(services, monkeypatch
 
 
 def test_ambiguous_evidence_survives_web_outage(services):
-    services.reranker.crag_max_score.return_value = 0.5
+    services.reranker.compute_scores.return_value = [0.5]
     assert graph.run_rag("query") == "draft"
     services.web.assert_called_once()
     services.reranker.support_scores.assert_called_once_with("draft", ["source evidence"])

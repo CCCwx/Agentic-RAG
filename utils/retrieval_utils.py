@@ -1,6 +1,6 @@
 """
 Multi-query retrieval and deduplication for Stage 2.
-Use each query in Query_List to retrieve Top-2 from vector store, then dedupe and merge.
+Merge unique candidates before global reranking.
 """
 from langchain_core.documents import Document
 from langchain_core.vectorstores import VectorStore
@@ -19,26 +19,29 @@ def multi_query_retrieve(
     query_list: list[str],
     k_per_query: int = 2,
 ) -> list[Document]:
-    """
-    For each query in query_list, retrieve top k_per_query docs; dedupe and merge.
-    Result size is in [k_per_query, min(len(query_list) * k_per_query, unique docs)].
-    PDF: 文档的数字最终范围在 [2, 4] for 2 queries with k=2.
-    """
+    """Keep the first copy of each candidate across successful query variants."""
+    if k_per_query < 1:
+        raise ValueError("k_per_query must be positive")
     seen_keys = set()
     merged: list[Document] = []
     retriever = vector_store.as_retriever(search_kwargs={"k": k_per_query})
 
-    for q in query_list:
-        if not (q or str(q).strip()):
-            continue
+    queries = dict.fromkeys(q.strip() for q in query_list if q and q.strip())
+    failures = 0
+    for q in queries:
         try:
-            docs = retriever.invoke(q.strip())
+            docs = retriever.invoke(q)
         except Exception as e:
-            logger.warning(f"[multi_query_retrieve] query '{q[:50]}...' failed: {e}")
+            failures += 1
+            logger.warning("Local retrieval failed (%s)", type(e).__name__)
             continue
         for doc in docs:
+            if not doc.page_content.strip():
+                continue
             key = _doc_key(doc)
             if key not in seen_keys:
                 seen_keys.add(key)
                 merged.append(doc)
+    if failures and not merged:
+        raise RuntimeError("本地检索服务异常，无法判断知识库是否有相关资料。")
     return merged

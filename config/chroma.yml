@@ -1,6 +1,6 @@
 collection_name: agent
 persist_directory: .rag/index
-k: 3
+k: 4
 data_path: data
 allow_knowledge_file_type: ["txt", "pdf"]
 

@@ -9,8 +9,9 @@ Current user query: {query}
   * Greetings, small talk, thanks, goodbye.
   * Questions about the USER'S OWN identity or information THEY just provided in this conversation (e.g. "what's my name?", "我叫啥?", "what did I say?", "我刚才说了什么?").
   * Simple logic, math, or common sense that does not need a knowledge base.
-  * Any question that clearly refers to the current conversation or the user's own statements.
+  * Requests to summarize or repeat the conversation itself.
 - "Retrieval Needed": Use only when the user is asking about external facts, product/domain knowledge, or topics that require documents or web search to answer accurately.
+  * A follow-up about an external fact still requires retrieval when it refers to an earlier subject by a pronoun or omits the subject. For example, after discussing a product, "它的保修期呢？" needs retrieval.
 
 Output only one of: No Retrieval | Retrieval Needed
 
