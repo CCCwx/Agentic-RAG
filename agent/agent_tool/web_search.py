@@ -3,10 +3,13 @@ Web search using Bright Data MCP (mcp_server.py).
 Used in Stage 3: Correction & Web Search.
 """
 import asyncio
+import json
+from itertools import islice
 import os
 import sys
 from typing import List
 from langchain_core.documents import Document
+from rag.evidence import safe_url
 from utils.logger_handler import logger
 
 # Bright Data 代理可能较慢，延长单次搜索等待时间（秒）；可通过环境变量 WEB_SEARCH_TIMEOUT 覆盖
@@ -54,10 +57,57 @@ def _find_search_tool(tools):
     return tools[0] if tools else None
 
 
+def _snippets(value, depth=0):
+    """Split structured MCP search results by source. Never infer a URL from prose."""
+    if depth > 6:
+        return
+    if isinstance(value, str):
+        text = value.strip()
+        if text.startswith(("{", "[")):
+            try:
+                decoded = json.loads(text)
+            except ValueError:
+                pass
+            else:
+                yield from _snippets(decoded, depth + 1)
+                return
+        if text:
+            yield text, "", ""
+    elif isinstance(value, (list, tuple)):
+        for child in value:
+            yield from _snippets(child, depth + 1)
+    elif isinstance(value, dict):
+        if value.get("isError") or value.get("error"):
+            return
+        for key in ("organic", "results", "items", "content"):
+            if isinstance(value.get(key), (dict, list)):
+                yield from _snippets(value[key], depth + 1)
+                return
+        url = safe_url(value.get("url") or value.get("link"))
+        title = value.get("title", "")
+        text = value.get("snippet") or value.get("description") or value.get("text") or value.get("content")
+        if isinstance(text, str) and text.strip():
+            if url or title:
+                yield text.strip(), str(title or ""), url
+            else:
+                yield from _snippets(text, depth + 1)
+    elif hasattr(value, "text"):
+        yield from _snippets(value.text, depth + 1)
+
+
+def search_documents(result, query: str) -> list[Document]:
+    return [
+        Document(page_content=text[:3000], metadata={
+            "source": "web_search", "query": query, "title": title[:200], "url": url,
+        })
+        for text, title, url in islice(_snippets(result), 3)
+    ]
+
+
 def web_search(query_list: List[str]) -> List[Document]:
     """
     Run web search for each query in query_list using Bright Data MCP.
-    :return: List of Document (one per query result block) for downstream context.
+    :return: Search snippets with their originating URL and title when available.
     """
     if not query_list:
         return []
@@ -101,9 +151,7 @@ def web_search(query_list: List[str]) -> List[Document]:
             continue
         sys.stdout.write("[终端] 本条搜索完成\n")
         sys.stdout.flush()
-        if result:
-            text = result if isinstance(result, str) else str(result)
-            docs.append(Document(page_content=text.strip(), metadata={"source": "web_search", "query": q}))
+        docs.extend(search_documents(result, q))
     sys.stdout.write(f"[终端] 阶段3 网络搜索结束，得到 {len(docs)} 条结果\n")
     sys.stdout.flush()
     return docs

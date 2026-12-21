@@ -1,6 +1,6 @@
 """
 Robust Agentic RAG v2.0 workflow implemented with LangGraph.
-Stages: 1 Pre-Retrieval & Routing -> 2 Retrieval & CRAG -> 3 Web Search -> 4 Generation -> 5 Reflection (Support + Utility).
+Stages: routing, retrieval, web augmentation, drafting, claim verification and utility.
 """
 from typing import TypedDict, List, Literal
 from langchain_core.documents import Document
@@ -12,6 +12,10 @@ from langgraph.checkpoint.memory import MemorySaver
 from model.factory import chat_model
 from rag.vector_store import VectorStoreService
 from rag.crag import DocumentScore, evaluate_documents
+from rag.evidence import (
+    Evidence, collect_evidence, evidence_json, location, read_visual_evidence, render_verified, with_sources,
+)
+from rag.verification import generate_claims, verify_claims
 from rag.query import contextualize, search_queries
 from utils.config_handler import chroma_conf
 from utils.prompt_loader import (
@@ -21,7 +25,7 @@ from utils.prompt_loader import (
 )
 from utils.reranker import RerankerService
 from utils.similarity import query_similarity
-from utils.knowledge_refinement import refine_documents
+from utils.knowledge_refinement import refine_evidence
 from utils.retrieval_utils import multi_query_retrieve
 from agent.agent_tool.web_search import web_search
 from schema.schema import IntentResponse, UtilityResponse
@@ -44,8 +48,15 @@ class RAGState(TypedDict, total=False):
     need_web_search: bool
     web_results: List[Document]
     answer: str
-    support_scores: List[float] #记录了每个文档对 answer 的支撑程度
-    halluci_generate_counter: int
+    evidence: list[Evidence]
+    claims: list[str]
+    claim_checks: list[dict]
+    verification_history: list[dict]
+    feedback: list[dict]
+    sources: list[dict]
+    verification_retries: int
+    supplemented: bool
+    missing_query: str
     overall_generate_counter: int
     rewritten_query_1: str 
     rewritten_query_2: str
@@ -56,10 +67,10 @@ class RAGState(TypedDict, total=False):
 
 
 # --- Constants ---
-SUPPORT_THRESHOLD = 0.3
 QUERY_SIM_THRESHOLD = 0.9
-MAX_HALLUCI_GENERATE = 2
+MAX_VERIFICATION_RETRIES = 2
 MAX_OVERALL_GENERATE = 2
+VERIFICATION_FAILED = "本次未能完成原文核验，暂不提供未经确认的答案。"
 INSUFFICIENT_EVIDENCE = "现有资料不足以验证答案，请补充可靠资料或进一步说明问题。"
 UNRESOLVED = "暂时无法可靠地回答这个问题，请补充信息或换一种问法。"
 
@@ -71,7 +82,8 @@ STAGE_LABELS = {
     "stage2_evaluate_crag": "阶段2：CRAG 评估 (Evaluator)",
     "stage3_web_search": "阶段3：网络搜索 (Web Search)",
     "stage4_generate": "阶段4：生成 (Generation)",
-    "stage5_support_check": "阶段5：幻觉检测 (Support Check)",
+    "stage5_verify_claims": "阶段5：逐项核验事实与原文",
+    "stage5_supplement": "阶段5：补查本地证据",
     "stage5_utility_check": "阶段5：效用评估 (Utility Check)",
 }
 
@@ -102,12 +114,12 @@ def _print_stage_debug(node_name: str, update: dict) -> None:
             out.write(f"  candidate {row['candidate_index']} score={row['score']:.3f} kept={row['selected']}\n")
         out.write(f"  need_web_search: {update.get('need_web_search', False)}\n")
         out.flush()
-    elif node_name == "stage5_support_check":
-        scores = update.get("support_scores", [])
-        out.write("\n[终端] === 阶段5 幻觉检测输出 ===\n")
-        out.write(f"  support_scores: {scores}\n")
-        out.write(f"  max(support_scores): {max(scores) if scores else 0}\n")
-        out.flush()
+    elif node_name == "stage5_verify_claims":
+        history = update.get("verification_history", [])
+        if history:
+            verdicts = [row["verdict"] for row in history[-1]["checks"]]
+            out.write(f"  claim verdicts: {verdicts}\n")
+            out.flush()
     elif node_name == "stage5_utility_check":
         out.write("\n[终端] === 阶段5 效用评估输出 ===\n")
         out.write(f"  utility: {update.get('utility', '')}\n")
@@ -164,9 +176,14 @@ def stage1_routing(state: RAGState) -> RAGState:
 
     def _intent_fallback() -> IntentResponse:
         raw = (prompt | chat_model | StrOutputParser()).invoke(inputs) or ""
-        s = str(raw).lower()
-        resp = "No Retrieval" if "no retrieval" in s else "Retrieval Needed"
-        return IntentResponse(response=resp)  # type: ignore[arg-type]
+        label = raw.strip()
+        if label.startswith("{"):
+            try:
+                return IntentResponse.model_validate_json(label)
+            except ValueError:
+                pass
+        # An ambiguous fallback mentioning both labels must not bypass verification.
+        return IntentResponse(response="No Retrieval" if label == "No Retrieval" else "Retrieval Needed")
 
     result = invoke_structured_with_retry(
         prompt=prompt,
@@ -176,7 +193,7 @@ def stage1_routing(state: RAGState) -> RAGState:
         retries=1,
         fallback=_intent_fallback,
     )
-    intent = "No Retrieval" if result and "No Retrieval" in (result.response or "") else "Retrieval Needed"
+    intent = result.response if result else "Retrieval Needed"
     if intent == "No Retrieval":
         return {
             **state,
@@ -204,21 +221,23 @@ def stage1_prepare_queries(state: RAGState) -> RAGState:
 # --- Stage 2: Retrieval & CRAG Evaluator ---
 def stage2_retrieve(state: RAGState) -> RAGState:
     vs = _get_vector_store()
-    docs = multi_query_retrieve(vs.vector_store, state["query_list"], k_per_query=chroma_conf["k"])
+    docs = multi_query_retrieve(vs.vector_store, state["query_list"], k_per_query=chroma_conf["k"],
+                                visual_index=vs.visual_index)
     return {
-        "documents": docs, "document_scores": [], "web_results": [],
+        "documents": docs, "document_scores": [], "web_results": [], "evidence": [],
         "refined_context": "", "next_stage": "evaluate_crag",
     }
 
 
 def stage2_evaluate_crag(state: RAGState) -> RAGState:
     result = evaluate_documents(state["documents"], state["query_list"], _get_reranker())
-    need_web = result.decision != "Correct"
-    query = state.get("standalone_query") or state["query"]
+    scores = [row["score"] for row in result.ranking if row["selected"]]
+    explicit = any(row["locator_match"] and row["selected"] for row in result.ranking)
+    need_web = result.decision != "Correct" and not explicit
     return {
         "documents": result.documents,
         "document_scores": result.ranking,
-        "refined_context": refine_documents(query, result.documents) if result.documents else "",
+        "evidence": collect_evidence(result.documents, scores=scores),
         "crag_score": result.score,
         "crag_decision": result.decision,
         "need_web_search": need_web,
@@ -226,114 +245,108 @@ def stage2_evaluate_crag(state: RAGState) -> RAGState:
     }
 
 
-# --- Stage 3: Web Search ---
 def stage3_web_search(state: RAGState) -> RAGState:
-    query = state.get("standalone_query") or state["query"]
-    query_list = state["query_list"]
-    web_results = web_search(query_list)
-    decision = state.get("crag_decision", "Incorrect")
-    refined = state.get("refined_context", "")
-    # Only actual evidence can be passed to generation and support checking.
-    if not web_results:
-        if decision != "Ambiguous" or not state.get("documents"):
-            return {
-                **state, "web_results": [], "documents": [], "refined_context": "",
-                "answer": "", "final_answer": INSUFFICIENT_EVIDENCE,
-                "need_web_search": False, "next_stage": "end",
-            }
-        return {
-            **state,
-            "web_results": [],
-            "need_web_search": False,
-            "next_stage": "generate",
-        }
-
-    # web_results 有 1/2 条时：若两条高度相似则去重一条（用 reranker 近似相似度）
-    web_kept = web_results
-    if len(web_results) >= 2:
-        try:
-            reranker = _get_reranker()
-            a = web_results[0].page_content
-            b = web_results[1].page_content
-            # 用双向 (a,b) 与 (b,a) 的平均分近似相似度
-            sim_scores = reranker.compute_scores([(a, b), (b, a)], normalize=True)
-            sim = sum(sim_scores) / len(sim_scores) if sim_scores else 0.0
-            sys.stdout.write(f"[终端] Web 结果相似度(近似): {sim}\n")
-            sys.stdout.flush()
-            if sim >= 0.7:
-                web_kept = [web_results[0]]
-        except Exception as e:
-            logger.warning(f"[stage3_web_search] web dedupe failed: {e}")
-
-    # 对 web results 做 knowledge refinement，控制上下文长度（LLM 调用，可能较慢）
-    sys.stdout.write("\n[终端] 阶段3 正在对网络结果做知识提炼（LLM 可能较慢，请稍候）...\n")
-    sys.stdout.flush()
-    refined_web = refine_documents(query, web_kept)
-    sys.stdout.write("[终端] 阶段3 知识提炼完成\n")
-    sys.stdout.flush()
-
-    # Path A: Incorrect -> context 只用提炼后的网络结果（documents 只保留 web 原始数据）
-    # Path B: Ambiguous -> context = 向量库提炼 + 网络结果提炼
-    if decision == "Incorrect":
-        new_docs = web_kept
-        new_context = refined_web
-    else:
-        new_docs = state.get("documents", []) + web_kept
-        new_context = (refined + "\n\n" + refined_web).strip() if refined_web else refined
+    """Merge distinct original sources on initial lookup and utility retries."""
+    results = web_search(state["query_list"])
+    evidence = collect_evidence(results, web=True, previous=state["evidence"])
+    if not evidence:
+        return {**_abstain(), "need_web_search": False, "web_results": []}
     return {
-        **state,
-        "web_results": web_kept,
-        "documents": new_docs,
-        "refined_context": new_context,
-        "need_web_search": False,
-        "next_stage": "generate",
+        "web_results": results, "evidence": evidence,
+        "need_web_search": False, "next_stage": "generate",
     }
 
 
-# --- Stage 4: Generation ---
+def _abstain(message: str = INSUFFICIENT_EVIDENCE) -> RAGState:
+    return {
+        "answer": "", "claims": [], "claim_checks": [], "sources": [],
+        "final_answer": message, "next_stage": "end",
+    }
+
+
 def stage4_generate(state: RAGState) -> RAGState:
     query = state["query"]
-    chat_history = state.get("chat_history") or "(No chat history.)"
-    context = state.get("refined_context") or ""
-    if not context and state.get("documents"):
-        context = "\n\n".join(d.page_content for d in state["documents"])
-    prompt_text = load_generation_prompt()
-    prompt = PromptTemplate.from_template(prompt_text)
-    chain = prompt | chat_model | StrOutputParser()
-    answer = chain.invoke({
-        "query": query,
-        "chat_history": chat_history,
-        "context": context or "(No reference documents.)",
-    })
-    return {
-        **state,
-        "answer": answer or "",
-        "next_stage": "support_check",
-    }
-
-
-# --- Stage 5: Reflection — Support Check (hallucination) ---
-def stage5_support_check(state: RAGState) -> RAGState:
-    """Gate retrieval answers on original evidence, even after the last retry."""
+    history = state.get("chat_history") or "(No chat history.)"
     if state["intent"] == "No Retrieval":
-        return {**state, "support_scores": [], "next_stage": "utility_check"}
-    docs = [d.page_content for d in state.get("documents", []) if d.page_content.strip()]
-    answer = state["answer"].strip()
-    scores = _get_reranker().support_scores(answer, docs) if docs and answer else []
-    if scores and max(scores) >= SUPPORT_THRESHOLD:
-        return {**state, "support_scores": scores, "next_stage": "utility_check"}
-    halluci = state.get("halluci_generate_counter", 0)
-    if docs and halluci < MAX_HALLUCI_GENERATE:
-        return {
-            **state,
-            "support_scores": scores,
-            "next_stage": "generate",
-            "halluci_generate_counter": halluci + 1,
-        }
+        chain = PromptTemplate.from_template(load_generation_prompt()) | chat_model | StrOutputParser()
+        answer = chain.invoke({"query": query, "chat_history": history, "context": "(No reference documents.)"})
+        return {"answer": answer, "next_stage": "utility_check"}
+
+    standalone = state["standalone_query"]
+    evidence = read_visual_evidence(standalone, state["evidence"], chat_model)
+    if not evidence:
+        return _abstain()
+    feedback = state.get("feedback", [])
+    # A revision must see the originals even if the extraction omitted a qualification.
+    structured = any(e["content_type"] in {"table", "figure", "visual", "ocr"} for e in evidence)
+    context = evidence_json(evidence) if feedback or structured else refine_evidence(standalone, evidence, chat_model)
+    try:
+        claims = generate_claims(query, standalone, history, context, feedback, chat_model)
+    except Exception as exc:
+        logger.warning("Draft generation failed (%s)", type(exc).__name__)
+        return _abstain(UNRESOLVED)
+    if not claims:
+        return _abstain()
     return {
-        **state, "support_scores": scores, "answer": "",
-        "final_answer": INSUFFICIENT_EVIDENCE, "next_stage": "end",
+        "evidence": evidence, "refined_context": context, "claims": claims, "claim_checks": [], "sources": [],
+        "answer": "\n".join(claims), "next_stage": "verify",
     }
+
+
+def stage5_verify_claims(state: RAGState) -> RAGState:
+    try:
+        checks, missing = verify_claims(
+            state["standalone_query"], state["claims"], state["evidence"], chat_model,
+        )
+    except Exception as exc:
+        logger.warning("Claim verification failed (%s)", type(exc).__name__)
+        return _abstain(VERIFICATION_FAILED)
+
+    history = [*state["verification_history"], {
+        "checks": checks,
+        "sources": {item["evidence_id"]: location(item) for item in state["evidence"]},
+    }]
+    failed = [row for row in checks if row["verdict"] != "SUPPORTED"]
+    if not failed:
+        return {
+            "claim_checks": checks, "verification_history": history,
+            "feedback": [], "next_stage": "utility_check",
+        }
+    retries = state["verification_retries"]
+    if retries >= MAX_VERIFICATION_RETRIES:
+        return {**_abstain(), "verification_history": history}
+    needs_info = any(row["verdict"] == "NOT_ENOUGH_INFO" for row in failed)
+    supplement = needs_info and not state["supplemented"]
+    return {
+        "verification_history": history, "claim_checks": checks, "feedback": checks,
+        "verification_retries": retries + 1, "missing_query": missing,
+        "answer": "", "next_stage": "supplement" if supplement else "generate",
+    }
+
+
+def stage5_supplement(state: RAGState) -> RAGState:
+    """Only search locally for missing facts. Never send rejected drafts to the web."""
+    query = state["standalone_query"]
+    queries = [query]
+    if state["missing_query"] and state["missing_query"] != query:
+        queries.append(state["missing_query"])
+    try:
+        vs = _get_vector_store()
+        candidates = multi_query_retrieve(vs.vector_store, queries, k_per_query=chroma_conf["k"] * 2,
+                                           visual_index=vs.visual_index)
+        # Previously selected chunks must not occupy the limited new evidence slots.
+        known = {(item["document_id"], item["text"]) for item in state["evidence"]
+                 if item["kind"] == "local"}
+        fresh = [doc for doc in candidates if (doc.id, doc.page_content.strip()) not in known]
+        # Keep the question's model/version in the primary query while targeting the gap.
+        focused = [" ".join(queries), query] if len(queries) > 1 else queries
+        result = evaluate_documents(fresh, focused, _get_reranker())
+        scores = [row["score"] for row in result.ranking if row["selected"]]
+        evidence = collect_evidence(result.documents, scores=scores, previous=state["evidence"])
+    except Exception as exc:
+        logger.warning("Supplementary retrieval failed (%s)", type(exc).__name__)
+        evidence = state["evidence"]
+    return {"evidence": evidence, "supplemented": True, "next_stage": "generate"}
 
 
 # --- Stage 5: Utility Check ---
@@ -367,112 +380,58 @@ def stage5_utility_check(state: RAGState) -> RAGState:
 
     overall = state.get("overall_generate_counter", 0)
     if utility == "Useful":
-        return {**state, "utility": utility, "final_answer": answer, "next_stage": "end"}
+        if state["intent"] == "No Retrieval":
+            return {"utility": utility, "final_answer": answer, "sources": [], "next_stage": "end"}
+        try:
+            cited, sources = render_verified(state["claims"], state["claim_checks"], state["evidence"])
+        except ValueError:
+            return _abstain(VERIFICATION_FAILED)
+        return {"utility": utility, "final_answer": cited, "sources": sources, "next_stage": "end"}
     if state["intent"] == "No Retrieval" or overall >= MAX_OVERALL_GENERATE:
-        return {**state, "utility": utility, "answer": "", "final_answer": UNRESOLVED, "next_stage": "end"}
+        return {**_abstain(UNRESOLVED), "utility": utility}
     query_list = search_queries(query, chat_model)
     rew2 = query_list[-1]
-    rew1 = state.get("rewritten_query_1", query)
-    sim = query_similarity(rew1, rew2)
-    if sim >= QUERY_SIM_THRESHOLD:
-        # Path B: web search only, then generate
-        web_results = web_search(query_list)
-        # 对 web results 做去重与精炼，避免上下文膨胀
-        web_kept = web_results
-        if len(web_results) >= 2:
-            try:
-                reranker = _get_reranker()
-                a = web_results[0].page_content
-                b = web_results[1].page_content
-                sim_scores = reranker.compute_scores([(a, b), (b, a)], normalize=True)
-                web_sim = sum(sim_scores) / len(sim_scores) if sim_scores else 0.0
-                if web_sim >= 0.7:
-                    web_kept = [web_results[0]]
-            except Exception as e:
-                logger.warning(f"[stage5_utility_check] web dedupe failed: {e}")
-        refined_web = refine_documents(query, web_kept) if web_kept else ""
-        refined = (state.get("refined_context", "") + "\n\n" + refined_web).strip() if refined_web else state.get("refined_context", "")
-        return {
-            **state,
-            "utility": utility,
-            "rewritten_query_2": rew2,
-            "query_sim": sim,
-            "overall_generate_counter": overall + 1,
-            "documents": state.get("documents", []) + web_kept,
-            "refined_context": refined,
-            "next_stage": "generate",
-        }
-    # Full loop: reset and go back to retrieve (with context management)
+    sim = query_similarity(state["rewritten_query_1"], rew2)
     return {
-        **state,
-        "utility": utility,
-        "rewritten_query_2": rew2,
-        "query_sim": sim,
-        "overall_generate_counter": overall + 1,
-        "query_list": query_list,
-        "rewritten_query_1": rew2,
-        "next_stage": "retrieve",
+        "utility": utility, "rewritten_query_1": rew2, "rewritten_query_2": rew2,
+        "query_sim": sim, "overall_generate_counter": overall + 1, "query_list": query_list,
+        "answer": "", "claim_checks": [], "claims": [], "feedback": [],
+        "next_stage": "web_search" if sim >= QUERY_SIM_THRESHOLD else "retrieve",
     }
 
 
-# --- Build graph ---
 def build_rag_graph():
     workflow = StateGraph(RAGState)
-
-    workflow.add_node("stage1_routing", stage1_routing)
-    workflow.add_node("stage1_prepare_queries", stage1_prepare_queries)
-    workflow.add_node("stage2_retrieve", stage2_retrieve)
-    workflow.add_node("stage2_evaluate_crag", stage2_evaluate_crag)
-    workflow.add_node("stage3_web_search", stage3_web_search)
-    workflow.add_node("stage4_generate", stage4_generate)
-    workflow.add_node("stage5_support_check", stage5_support_check)
-    workflow.add_node("stage5_utility_check", stage5_utility_check)
+    for node in (
+        stage1_routing, stage1_prepare_queries, stage2_retrieve, stage2_evaluate_crag,
+        stage3_web_search, stage4_generate, stage5_verify_claims, stage5_supplement,
+        stage5_utility_check,
+    ):
+        workflow.add_node(node.__name__, node)
 
     workflow.set_entry_point("stage1_routing")
-
-    def after_routing(state: RAGState):
-        if state["next_stage"] == "generate":
-            return "stage4_generate"
-        return "stage1_prepare_queries"
-
-    def after_evaluate(state: RAGState):
-        n = state.get("next_stage", "generate")
-        # ["stage3_web_search", "stage4_generate"] -> 0 or 1
-        if n == "web_search":
-            return "stage3_web_search"
-        return "stage4_generate"
-        #return 0 if n == "web_search" else 1
-
-    def after_support(state: RAGState):
-        n = state.get("next_stage", "utility_check")
-        if n == "end":
-            return END
-        # ["stage4_generate", "stage5_utility_check"] -> 0 or 1
-        if n == "generate":
-            return "stage4_generate"
-        return "stage5_utility_check"
-        #return 0 if n == "generate" else 1
-
-    def after_utility(state: RAGState):
-        n = state.get("next_stage", "end")
-        if n == "end":
-            return END
-        if n == "generate":
-            return "stage4_generate"
-        return "stage2_retrieve"
-
-    workflow.add_conditional_edges("stage1_routing", after_routing, ["stage1_prepare_queries", "stage4_generate"])
     workflow.add_edge("stage1_prepare_queries", "stage2_retrieve")
     workflow.add_edge("stage2_retrieve", "stage2_evaluate_crag")
-    workflow.add_conditional_edges("stage2_evaluate_crag", after_evaluate, ["stage3_web_search", "stage4_generate"])
-    workflow.add_conditional_edges(
-        "stage3_web_search", lambda s: s["next_stage"],
-        {"generate": "stage4_generate", "end": END},
-    )
-    workflow.add_edge("stage4_generate", "stage5_support_check")
-    workflow.add_conditional_edges("stage5_support_check", after_support, [END, "stage4_generate", "stage5_utility_check"])
-    workflow.add_conditional_edges("stage5_utility_check", after_utility, [END, "stage4_generate", "stage2_retrieve"])
+    workflow.add_edge("stage5_supplement", "stage4_generate")
 
+    def route(state: RAGState):
+        return state["next_stage"]
+
+    destinations = {
+        "prepare_queries": "stage1_prepare_queries", "retrieve": "stage2_retrieve",
+        "web_search": "stage3_web_search", "generate": "stage4_generate",
+        "verify": "stage5_verify_claims", "supplement": "stage5_supplement",
+        "utility_check": "stage5_utility_check", "end": END,
+    }
+    for node, choices in {
+        "stage1_routing": ("prepare_queries", "generate"),
+        "stage2_evaluate_crag": ("web_search", "generate"),
+        "stage3_web_search": ("generate", "end"),
+        "stage4_generate": ("verify", "utility_check", "end"),
+        "stage5_verify_claims": ("generate", "supplement", "utility_check", "end"),
+        "stage5_utility_check": ("retrieve", "web_search", "end"),
+    }.items():
+        workflow.add_conditional_edges(node, route, {key: destinations[key] for key in choices})
     return workflow.compile(checkpointer=MemorySaver())
 
 
@@ -485,52 +444,37 @@ def run_rag(
     config = {"configurable": {"thread_id": thread_id or "default"}}
     history_str = _format_chat_history(chat_history or [])
     final_state = graph.invoke(_initial_state(query, chat_history=history_str), config=config)
-    return (final_state or {}).get("final_answer") or UNRESOLVED
+    return with_sources(final_state.get("final_answer") or UNRESOLVED, final_state.get("sources", []))
 
 
-def run_rag_stream(
-    query: str,
-    thread_id: str | None = None,
-    chat_history: list | None = None,
-):
-    """
-    Run RAG graph with real-time workflow progress.
-    chat_history: 多轮对话历史，格式 [{role, content}, ...]，用于意图路由与生成。
-    """
+def run_rag_events(query: str, thread_id: str | None = None, chat_history: list | None = None):
+    """Expose progress and a single final result, never raw graph updates or rejected drafts."""
     graph = build_rag_graph()
     config = {"configurable": {"thread_id": thread_id or "default"}}
-    history_str = _format_chat_history(chat_history or [])
-    initial: RAGState = _initial_state(query, chat_history=history_str)
-    sys.stdout.write(f"\n[终端] 当前 query: {query}\n")
-    sys.stdout.flush()
+    initial = _initial_state(query, _format_chat_history(chat_history or []))
     try:
-        # stream_mode="updates" yields {node_name: state_update} per node（或部分版本为 tuple）
         for chunk in graph.stream(initial, config=config, stream_mode="updates"):
-            node_name = None
-            update = None
-            if isinstance(chunk, dict):
-                for k in chunk:
-                    node_name = k
-                    update = chunk[k]
-                    break
-            elif isinstance(chunk, (list, tuple)) and len(chunk) >= 2:
-                node_name = chunk[0]
-                update = chunk[1] if len(chunk) > 1 else {}
-            if node_name:
-                if update:
-                    _print_stage_debug(node_name, update)
-                label = STAGE_LABELS.get(node_name, node_name)
-                yield f"▶ {label}\n"
-        # 流结束后从 checkpoint 取最终状态（兼容 .values 或直接为 dict）
-        state = graph.get_state(config)
-        values = getattr(state, "values", state) if state else {}
-        answer = (values or {}).get("final_answer") or UNRESOLVED
-    except Exception as e:
-        logger.exception("run_rag_stream error")
-        answer = f"[执行出错: {e}]"
-    yield "\n--- 回答 ---\n\n"
-    for char in (answer or ""):
-        yield char
+            for name, update in chunk.items():
+                _print_stage_debug(name, update)
+                yield {"type": "progress", "label": STAGE_LABELS.get(name, name)}
+        values = graph.get_state(config).values
+    except Exception as exc:
+        logger.error("RAG execution failed (%s)", type(exc).__name__)
+        values = _abstain(UNRESOLVED)
+    answer = values.get("final_answer") or UNRESOLVED
+    sources = values.get("sources", [])
+    history_text = "\n".join(values["claims"]) if sources else answer
+    yield {"type": "final", "answer": answer, "sources": sources, "history_text": history_text}
+
+
+def run_rag_stream(query: str, thread_id: str | None = None, chat_history: list | None = None):
+    """Compatibility text stream for clients outside Streamlit."""
+    for event in run_rag_events(query, thread_id, chat_history):
+        if event["type"] == "progress":
+            yield f"▶ {event['label']}\n"
+        else:
+            yield "\n--- 回答 ---\n\n"
+            yield with_sources(event["answer"], event["sources"])
 
 
 def _initial_state(query: str, chat_history: str = "") -> RAGState:
@@ -548,8 +492,15 @@ def _initial_state(query: str, chat_history: str = "") -> RAGState:
         "need_web_search": False,
         "web_results": [],
         "answer": "",
-        "support_scores": [],
-        "halluci_generate_counter": 0,
+        "evidence": [],
+        "claims": [],
+        "claim_checks": [],
+        "verification_history": [],
+        "feedback": [],
+        "sources": [],
+        "verification_retries": 0,
+        "supplemented": False,
+        "missing_query": "",
         "overall_generate_counter": 0,
         "rewritten_query_1": "",
         "rewritten_query_2": "",

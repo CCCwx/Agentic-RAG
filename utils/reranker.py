@@ -1,8 +1,4 @@
-"""
-CRAG Evaluator & Hallucination Support Check using bge-reranker.
-- Stage 2: score (Query, Retrieved Doc) -> CRAG decision.
-- Stage 5: score (Generated Answer, Document) -> support check (high = supported, 0 = likely hallucination).
-"""
+"""BGE relevance scoring for retrieval and CRAG evaluation."""
 from typing import List, Tuple
 import math
 from model.weights import model_path
@@ -18,7 +14,7 @@ def _sigmoid(x: float) -> float:
 
 
 class RerankerService:
-    """Wrapper for BAAI/bge-reranker: score query-document or answer-document pairs."""
+    """Score query-document pairs with BAAI/bge-reranker."""
 
     def __init__(self, model_name: str | None = None):
         self.model_name = model_name or rag_conf["reranker_model_name"]
@@ -43,8 +39,7 @@ class RerankerService:
         normalize: bool = True,
     ) -> List[float]:
         """
-        Score each (query, document) or (answer, document) pair.
-        :param pairs: list of (text_a, text_b) e.g. (query, doc) or (answer, doc).
+        :param pairs: list of (query, document) pairs.
         :param normalize: if True, map raw scores to [0,1] via sigmoid for CRAG thresholds.
         :return: list of scores, same order as pairs.
         """
@@ -69,24 +64,3 @@ class RerankerService:
         pairs = [(query, d) for d in doc_texts]
         scores = self.compute_scores(pairs, normalize=True)
         return max(scores)
-
-    def support_scores(self, answer: str, doc_texts: List[str]) -> List[float]:
-        """
-        Stage 5 hallucination check: (answer, doc) -> score per doc.
-        High score = document supports answer; score ~0 = likely hallucination for that doc.
-        :return: list of normalized scores, one per doc.
-        """
-        if not doc_texts:
-            return []
-        pairs = [(answer, d) for d in doc_texts]
-        return self.compute_scores(pairs, normalize=True)
-
-    def is_supported(self, answer: str, doc_texts: List[str], threshold: float = 0.3) -> bool:
-        """
-        Answer is supported if at least one (answer, doc) score >= threshold.
-        If all scores are 0 or very low, treat as not supported (hallucination).
-        """
-        scores = self.support_scores(answer, doc_texts)
-        if not scores:
-            return False
-        return max(scores) >= threshold

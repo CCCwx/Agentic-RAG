@@ -1,72 +1,39 @@
-"""
-Knowledge refinement: extract core bullet points from retrieved documents for context.
-Used after CRAG Correct/Ambiguous to compress documents before generation.
-"""
+"""Select verbatim excerpts for generation, keeping the original evidence for verification."""
+import json
+
 from langchain_core.documents import Document
 from langchain_core.prompts import PromptTemplate
-from utils.prompt_loader import load_knowledge_refinement_prompt
+
 from model.factory import chat_model
+from rag.evidence import Evidence, check_quote, collect_evidence, evidence_json
 from schema.schema import RefinedBulletsResponse
-from utils.structured_call import invoke_structured_with_retry
 from utils.logger_handler import logger
+from utils.prompt_loader import load_knowledge_refinement_prompt
+from utils.structured_call import invoke_structured_with_retry
 
 
-'''
-先把所有 docs 拼成一个大 context（类似 [Doc1]... [Doc2]...）
-然后 调用一次 LLM，让它从“整个 context”里提炼 bullet points
-'''
-def _format_docs(docs: list[Document]) -> str:
-    return "\n\n".join(
-        f"[Doc {i+1}]\n{doc.page_content}"
-        for i, doc in enumerate(docs)
-    )
-
-
-def refine_documents(
-    query: str,
-    docs: list[Document],
-    model=None,
-) -> str:
-    """
-    Extract key bullet points from documents relevant to the query.
-    :return: Single string of bullet points (refined context).
-    """
-    if not docs:
+def refine_evidence(query: str, evidence: list[Evidence], model) -> str:
+    if not evidence:
         return ""
-    if model is None:
-        model = chat_model
-    template = load_knowledge_refinement_prompt()
-    prompt = PromptTemplate.from_template(template)
-    context = _format_docs(docs)
-    inputs = {"query": query, "context": context}
-
+    original = evidence_json(evidence)
+    by_id = {item["evidence_id"]: item for item in evidence}
     try:
-        result = invoke_structured_with_retry(
-            prompt=prompt, model=model, schema=RefinedBulletsResponse,
-            inputs=inputs, retries=1,
+        response = invoke_structured_with_retry(
+            prompt=PromptTemplate.from_template(load_knowledge_refinement_prompt()),
+            model=model, schema=RefinedBulletsResponse,
+            inputs={"query": query, "context": original},
         )
+        excerpts = {}
+        for ref in response.bullets:
+            check_quote(ref, by_id)
+            excerpts[(ref.evidence_id, ref.quote)] = ref.model_dump()
+        if excerpts:
+            return json.dumps(list(excerpts.values()), ensure_ascii=False)
     except Exception as exc:
-        logger.warning("Knowledge refinement failed (%s), using original evidence", type(exc).__name__)
-        return context
-    bullets = result.bullets if result and getattr(result, "bullets", None) else []
+        logger.warning("Refinement failed (%s), using original evidence", type(exc).__name__)
+    return original
 
-    cleaned: list[str] = []
-    seen = set()
-    for b in bullets:
-        if not b:
-            continue
-        s = str(b).strip()
-        if not s:
-            continue
-        # remove leading bullet markers if model included them
-        if s.startswith("- "):
-            s = s[2:].strip()
-        key = s.lower()
-        if key in seen:
-            continue
-        seen.add(key)
-        cleaned.append(s)
 
-    # Render to stable bullet-point string for downstream stages
-    return "\n".join(f"- {s}" for s in cleaned) or context
+def refine_documents(query: str, docs: list[Document], model=None) -> str:
+    return refine_evidence(query, collect_evidence(docs), model if model is not None else chat_model)
 

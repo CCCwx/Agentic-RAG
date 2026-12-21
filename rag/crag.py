@@ -9,6 +9,7 @@ from langchain_core.documents import Document
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from utils.config_handler import rag_conf
+from rag.pdf_refs import requested_refs, visual_question
 from utils.reranker import RerankerService
 
 
@@ -39,6 +40,10 @@ class DocumentScore(TypedDict):
     expansion_score: float | None
     score: float
     identifier_conflict: bool
+    locator_match: bool
+    visual_rank: int | None
+    visual_score: float | None
+    fusion_score: float
     selected: bool
 
 
@@ -58,6 +63,39 @@ def _identifiers(text: str) -> dict[str, set[str]]:
     ):
         groups.setdefault(prefix, set()).add(number)
     return groups
+
+
+def _fuse(ranking: list[DocumentScore], docs: list[Document], query: str, policy: RetrievalPolicy):
+    """Reciprocal rank fusion. A page casts just one visual vote across all its chunks."""
+    visual = visual_question(query)
+    text_rank = 0
+    seen = set()
+    text_candidates = [row for row in ranking if not row["identifier_conflict"] and
+                       not docs[row["candidate_index"]].metadata.get("visual_only")]
+    has_strong_text = any(row["score"] >= policy.correct_threshold for row in text_candidates)
+    has_exact = any(row["locator_match"] for row in text_candidates)
+    for row in ranking:
+        if row["identifier_conflict"]:
+            continue
+        doc = docs[row["candidate_index"]]
+        relevant = row["score"] >= policy.min_relevance or row["locator_match"]
+        # Reranking a new visual candidate does not amount to an independent BGE hit.
+        if relevant and not doc.metadata.get("visual_only"):
+            text_rank += 1
+            row["fusion_score"] = 1 / (60 + text_rank)
+        rank = row["visual_rank"]
+        if not rank or rank in seen:
+            continue
+        if not row["locator_match"] and (has_exact or (not visual and has_strong_text)):
+            continue
+        # Pixel-only pages have no reliable text score. Let the image reader inspect
+        # up to two such hits. Their ranks cannot certify any claim or raise confidence.
+        readable = doc.metadata.get("content_type") in {"figure", "image"}
+        if relevant or (readable and rank <= 2):
+            seen.add(rank)
+            row["fusion_score"] += 1 / (60 + rank)
+    ranking.sort(key=lambda r: (r["locator_match"], r["fusion_score"],
+                                visual and bool(r["visual_rank"])), reverse=True)
 
 
 def evaluate_documents(
@@ -80,6 +118,7 @@ def evaluate_documents(
 
     ranking: list[DocumentScore] = []
     requested = _identifiers(primary)
+    refs = requested_refs(primary)
     for i, doc in enumerate(docs):
         base = scores[i]
         extra = scores[len(docs) + i] if expansion else None
@@ -94,14 +133,21 @@ def evaluate_documents(
             "chunk_index": doc.metadata.get("chunk_index"),
             "primary_score": base, "expansion_score": extra,
             "score": base + boost, "identifier_conflict": conflict, "selected": False,
+            "locator_match": doc.metadata.get("locator") in refs,
+            "visual_rank": doc.metadata.get("visual_rank"),
+            "visual_score": doc.metadata.get("visual_score"), "fusion_score": 0.0,
         })
 
     # Stable sort preserves retrieval order for exact ties.
-    ranking.sort(key=lambda row: (row["score"], row["primary_score"]), reverse=True)
-    retained = [
-        row for row in ranking
-        if not row["identifier_conflict"] and row["score"] >= policy.min_relevance
-    ][:policy.keep_top_k]
+    ranking.sort(key=lambda row: (row["locator_match"], row["score"], row["primary_score"]), reverse=True)
+    if any(row["visual_rank"] for row in ranking):
+        _fuse(ranking, docs, primary, policy)
+        retained = [row for row in ranking if row["fusion_score"] > 0][:policy.keep_top_k]
+    else:
+        retained = [
+            row for row in ranking
+            if not row["identifier_conflict"] and (row["locator_match"] or row["score"] >= policy.min_relevance)
+        ][:policy.keep_top_k]
     if not retained:
         return RetrievalResult([], ranking, 0.0, "Incorrect")
     for row in retained:

@@ -29,6 +29,7 @@ def invoke_structured_with_retry(
         "- Output JSON only. No markdown, no explanations, no extra keys.\n"
     ),
     fallback: Optional[Callable[[], T]] = None,
+    validate: Optional[Callable[[T], None]] = None,
 ) -> T:
     """
     Robust wrapper around `model.with_structured_output(schema)`.
@@ -37,7 +38,10 @@ def invoke_structured_with_retry(
 
     def _run(p: PromptTemplate) -> T:
         chain = p | model.with_structured_output(schema)
-        return chain.invoke(inputs)
+        result = chain.invoke(inputs)
+        if validate is not None:
+            validate(result)
+        return result
 
     try:
         return _run(prompt)

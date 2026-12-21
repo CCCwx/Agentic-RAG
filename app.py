@@ -1,6 +1,6 @@
-import time
 import streamlit as st
-from agent.corrective_graph import run_rag_stream
+from agent.corrective_graph import run_rag_events
+from rag.vision import read_asset
 import uuid
 from dotenv import load_dotenv
 load_dotenv()
@@ -27,8 +27,36 @@ try:
 except Exception:
     pass
 
+
+def display_message(message):
+    with st.chat_message(message["role"]):
+        sources = message.get("sources", [])
+        if not sources:
+            st.write(message["content"])
+            return
+        st.text(message["display"])
+        with st.expander(f"查看原文依据（{len(sources)} 条）"):
+            shown = set()
+            for item in sources:
+                kind = "网络摘要" if item["kind"] == "web" else "本地文档"
+                st.caption(f"【{item['number']}】{kind}")
+                if item.get("visual_rank"):
+                    st.caption(f"该页在视觉检索中排名第 {item['visual_rank']}")
+                st.text(item["source"] if item["url"] else item["location"])
+                st.text(item["quote"])
+                image_id = item.get("image_id")
+                if image_id and image_id not in shown:
+                    shown.add(image_id)
+                    try:
+                        st.image(read_asset(image_id), caption=f"{item['source']} · 第 {item['page'] + 1} 页")
+                    except (ValueError, OSError):
+                        st.caption("原页预览不可用，请核对源文件。")
+                if item["url"]:
+                    st.link_button("打开来源网页", item["url"])
+
+
 for message in st.session_state["message"]:
-    st.chat_message(message["role"]).write(message["content"])
+    display_message(message)
 
 # 用户输入提示词
 prompt = st.chat_input()
@@ -48,23 +76,17 @@ if prompt:
     except Exception:
         chat_history = st.session_state["message"][:-1]
 
-    response_messages = []
-    with st.spinner("RAG 工作流执行中…"):
-        res_stream = run_rag_stream(
-            prompt,
-            thread_id=thread_id,
-            chat_history=chat_history,
-        )
-
-        def capture(generator, cache_list):
-            for char in generator:
-                cache_list.append(char)
-                time.sleep(0.01)
-                yield char
-
-        st.chat_message("assistant").write_stream(capture(res_stream, response_messages))
-        assistant_content = "".join(response_messages)
-        st.session_state["message"].append({"role": "assistant", "content": assistant_content})
+    progress = st.empty()
+    for event in run_rag_events(prompt, thread_id=thread_id, chat_history=chat_history):
+        if event["type"] == "progress":
+            progress.info(event["label"])
+            continue
+        assistant_content = event["history_text"]
+        st.session_state["message"].append({
+            "role": "assistant", "content": assistant_content,
+            "display": event["answer"], "sources": event["sources"],
+        })
+    progress.empty()
 
     # 若启用 PostgreSQL 长期记忆，写入本轮 user 与 assistant 消息
     try:

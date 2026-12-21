@@ -1,7 +1,7 @@
 """
 Schema for enforcing structured agent / LLM outputs in the RAG workflow.
 """
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from typing import List, Literal
 
 
@@ -38,13 +38,47 @@ class UtilityResponse(BaseModel):
         description="One of: 'Useful' or 'Not Useful'."
     )
 
-# --- Knowledge refinement (bullets) ---
-class RefinedBulletsResponse(BaseModel):
-    """Refined bullet points extracted from documents."""
-    bullets: List[str] = Field(
-        ...,
-        min_length=1,
-        description="List of concise bullet point strings.",
-    )
+
+class EvidenceModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True, str_strip_whitespace=True)
+
+
+class EvidenceQuote(EvidenceModel):
+    evidence_id: str = Field(min_length=1)
+    quote: str = Field(min_length=1, max_length=500)
+
+
+class PageObservation(EvidenceModel):
+    """An interpretation of the pixels, distinct from verbatim PDF text."""
+    description: str = Field(max_length=2400)
+
+
+class RefinedBulletsResponse(EvidenceModel):
+    """Extractive notes tied to the original chunks."""
+    bullets: list[EvidenceQuote]
+
+
+class GroundedDraft(EvidenceModel):
+    """Only these exact statements may later be shown to the user."""
+    claims: list[str] = Field(max_length=20)
+
+    @field_validator("claims")
+    @classmethod
+    def validate_claims(cls, claims):
+        if any(not claim or len(claim.splitlines()) != 1 or "【" in claim or "】" in claim for claim in claims):
+            raise ValueError("Use one non-empty statement per item, without citation markers")
+        return claims
+
+
+class ClaimCheck(EvidenceModel):
+    claim_id: int = Field(ge=1)
+    verdict: Literal["SUPPORTED", "CONTRADICTED", "NOT_ENOUGH_INFO"]
+    evidence: list[EvidenceQuote]
+    reason: str = Field(min_length=1, max_length=400)
+
+
+class VerificationResponse(EvidenceModel):
+    checks: list[ClaimCheck] = Field(min_length=1)
+    missing_query: str
 
 

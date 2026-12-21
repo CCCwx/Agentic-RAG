@@ -70,6 +70,16 @@ def load_generation_prompt():
     path = get_abs_path(prompts_conf["generation_prompt_path"])
     return open(path, "r", encoding="utf-8").read()
 
+def load_grounded_draft_prompt():
+    with open(get_abs_path(prompts_conf["grounded_draft_prompt_path"]), encoding="utf-8") as f:
+        return f.read()
+
+
+def load_verification_prompt():
+    with open(get_abs_path(prompts_conf["verification_prompt_path"]), encoding="utf-8") as f:
+        return f.read()
+
+
 #utility check
 def load_utility_check_prompt():
     path = get_abs_path(prompts_conf["utility_check_prompt_path"])

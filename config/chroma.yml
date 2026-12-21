@@ -3,6 +3,11 @@ persist_directory: .rag/index
 k: 4
 data_path: data
 allow_knowledge_file_type: ["txt", "pdf"]
+# on_demand reads selected images at question time. index also describes them during sync.
+# ocr uses local CPU recognition. disabled only extracts tables, captions and body text.
+pdf_vision: on_demand
+# Optional local PDF page retrieval: siglip2 (8-bit CPU) or colpali (multi-vector).
+visual_retriever: disabled
 
 chunk_size: 500
 chunk_overlap: 200

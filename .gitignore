@@ -1,5 +1,7 @@
 .env
 .rag/
+/checkpoints/
+/output/pdf/*.pdf
 __pycache__/
 *.py[cod]
 .pytest_cache/
