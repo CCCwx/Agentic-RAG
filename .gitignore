@@ -1,4 +1,5 @@
 .env
+.venv/
 .rag/
 /checkpoints/
 /output/pdf/*.pdf

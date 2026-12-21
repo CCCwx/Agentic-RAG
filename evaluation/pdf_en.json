@@ -1,0 +1,80 @@
+{
+  "title": "Hurricane Ian (AL092022), NHC report, 12 March 2026 revision",
+  "url": "https://www.nhc.noaa.gov/data/tcr/AL092022_Ian.pdf",
+  "file": "noaa-ian-2022.pdf",
+  "sha256": "804d2a867917d4ab157e5b2b1e444d21d306379a08d07ffd7059d157a4b15fce",
+  "cases": [
+    {
+      "id": "B1",
+      "query": "In which US state did Hurricane Ian make its final landfall and at what hurricane category?",
+      "gold": "South Carolina, Category 1.",
+      "pages": [1]
+    },
+    {
+      "id": "T1",
+      "query": "According to Table 1, what pressure in mb and wind speed in kt are listed for Ian's landfall near Cayo Costa, Florida?",
+      "gold": "941 mb, 130 kt.",
+      "pages": [21]
+    },
+    {
+      "id": "T2",
+      "query": "In the Hurricane Ian best track in Table 1, what was the longitude at 0600 UTC on 24 September 2022?",
+      "gold": "72.9 degrees west.",
+      "pages": [20]
+    },
+    {
+      "id": "T3",
+      "query": "In Table 4, for the High (>60%) category, how many hours before genesis were the 48-hour and 120-hour outlooks issued, respectively?",
+      "gold": "54 and 63 hours, respectively.",
+      "pages": [27]
+    },
+    {
+      "id": "T4",
+      "query": "In Table 5a at 72 hours, what were the OFCL and OCD5 track forecast errors for Ian in nautical miles, and which was smaller?",
+      "gold": "OFCL 110.5 n mi, OCD5 303.1 n mi. OFCL was smaller.",
+      "pages": [27]
+    },
+    {
+      "id": "C1",
+      "query": "In Figure 7 for Hurricane Ian, which colors show the storm surge watches and warnings, respectively?",
+      "gold": "Lavender for watches, magenta for warnings.",
+      "pages": [47]
+    },
+    {
+      "id": "C2",
+      "query": "In Figure 19 showing Ian's freshwater flooding, which Florida cities are shown in the top-right and bottom-left photographs, respectively?",
+      "gold": "Daytona Beach and Kissimmee.",
+      "pages": [59]
+    },
+    {
+      "id": "V1",
+      "query": "What color are the histogram bars in Figure 17 showing the age distribution of Hurricane Ian fatalities?",
+      "gold": "Green (light green).",
+      "pages": [57]
+    },
+    {
+      "id": "V2",
+      "query": "In Figure 17, what number of fatalities does the tallest bar in the age distribution reach on the vertical axis?",
+      "gold": "25.",
+      "pages": [57]
+    },
+    {
+      "id": "V3",
+      "query": "In the color scale below Figure 7, what two water level thresholds in feet above MHHW bound the yellow band?",
+      "gold": "3 and 6 ft.",
+      "pages": [47]
+    },
+    {
+      "id": "V4",
+      "query": "In the top-left photograph of Figure 19 showing the rescue workers in Orlando, what type of boat are they using and what are its two main colors?",
+      "gold": "An inflatable rescue boat, red (or red-orange) and black.",
+      "pages": [59]
+    },
+    {
+      "id": "N1",
+      "query": "According to Table 1 of the Hurricane Ian report, what relative humidity percentage is listed for the Cayo Costa landfall?",
+      "gold": "No relative humidity column in this table.",
+      "pages": [20, 21]
+    }
+  ]
+}

@@ -1,0 +1,1258 @@
+{
+  "k_per_query": 4,
+  "policy": {
+    "keep_top_k": 3,
+    "min_relevance": 0.3,
+    "correct_threshold": 0.7,
+    "expansion_weight": 0.25
+  },
+  "metrics": {
+    "300b5b8": {
+      "candidate_recall": 0.95,
+      "recall@2": 0.75,
+      "mrr": 0.8,
+      "context_precision": 0.40816326530612246,
+      "followup_hit@1": 0.5,
+      "empty_on_unanswerable": 1.0,
+      "web_routes": 5
+    },
+    "rerank_only": {
+      "candidate_recall": 0.95,
+      "recall@2": 0.9,
+      "mrr": 0.95,
+      "context_precision": 0.5882352941176471,
+      "followup_hit@1": 0.8333333333333334,
+      "empty_on_unanswerable": 1.0,
+      "web_routes": 10
+    },
+    "current": {
+      "candidate_recall": 1.0,
+      "recall@2": 0.975,
+      "mrr": 1.0,
+      "context_precision": 0.5609756097560976,
+      "followup_hit@1": 1.0,
+      "empty_on_unanswerable": 1.0,
+      "web_routes": 6
+    }
+  },
+  "cases": {
+    "300b5b8": [
+      {
+        "id": "v42",
+        "relevant": [
+          "nova-42"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "orbit-service",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-30",
+          "orbit-service",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "v30",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-42",
+          "nova-control",
+          "nova-30",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-42",
+          "nova-control",
+          "nova-30",
+          "orbit-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "power",
+        "relevant": [
+          "nova-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-power",
+          "orbit-power",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-power",
+          "orbit-power",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "polar",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-service",
+          "orbit-power",
+          "nova-power"
+        ],
+        "selected": [
+          "nova-service",
+          "orbit-power",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "delay",
+        "relevant": [
+          "nova-control"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-control",
+          "orbit-power"
+        ],
+        "selected": [
+          "nova-control",
+          "orbit-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "orbit",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "orbit-service",
+          "nova-power"
+        ],
+        "selected": [
+          "orbit-power",
+          "orbit-service",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "warranty",
+        "relevant": [
+          "x12-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-warranty",
+          "x10-warranty"
+        ],
+        "selected": [
+          "x12-warranty",
+          "x10-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "filter",
+        "relevant": [
+          "x10-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "selected": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "error",
+        "relevant": [
+          "x12-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-error",
+          "x12-error"
+        ],
+        "selected": [
+          "x12-filter",
+          "x10-error",
+          "x12-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "reset",
+        "relevant": [
+          "atlas-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "selected": [
+          "atlas-error",
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "consumable",
+        "relevant": [
+          "atlas-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "selected": [
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "compare-pressure",
+        "relevant": [
+          "nova-42",
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "nova-control",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-30",
+          "nova-control",
+          "orbit-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "compare-filter",
+        "relevant": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "two-attributes",
+        "relevant": [
+          "x12-warranty",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-temp",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-power",
+          "orbit-power"
+        ],
+        "selected": [
+          "nova-power",
+          "orbit-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-service",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-warranty",
+          "atlas-filter",
+          "nova-service",
+          "orbit-service"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "follow-replace",
+        "relevant": [
+          "atlas-filter"
+        ],
+        "followup": true,
+        "candidates": [
+          "atlas-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "atlas-filter",
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-error",
+        "relevant": [
+          "x10-error"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-error",
+          "atlas-error",
+          "x12-error"
+        ],
+        "selected": [
+          "x10-error",
+          "atlas-error",
+          "x12-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-warranty",
+        "relevant": [
+          "x10-warranty"
+        ],
+        "followup": true,
+        "candidates": [
+          "atlas-warranty",
+          "x10-warranty",
+          "x12-warranty"
+        ],
+        "selected": [
+          "atlas-warranty",
+          "x10-warranty",
+          "x12-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-version",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-30",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-30",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "absent-price",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x12-warranty"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-sound",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-filter"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-factory",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "nova-power",
+          "nova-service"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "out-of-domain",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "orbit-service",
+          "atlas-filter"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      }
+    ],
+    "rerank_only": [
+      {
+        "id": "v42",
+        "relevant": [
+          "nova-42"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "orbit-service",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-42",
+          "orbit-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "v30",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-42",
+          "nova-control",
+          "nova-30",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-30",
+          "orbit-service"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "power",
+        "relevant": [
+          "nova-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-power",
+          "orbit-power",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-power",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "polar",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-service",
+          "orbit-power",
+          "nova-power"
+        ],
+        "selected": [
+          "nova-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "delay",
+        "relevant": [
+          "nova-control"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-control",
+          "orbit-power"
+        ],
+        "selected": [
+          "nova-control",
+          "orbit-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "orbit",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "orbit-service",
+          "nova-power"
+        ],
+        "selected": [
+          "orbit-power",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "warranty",
+        "relevant": [
+          "x12-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-warranty",
+          "x10-warranty"
+        ],
+        "selected": [
+          "x12-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "filter",
+        "relevant": [
+          "x10-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "selected": [
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "error",
+        "relevant": [
+          "x12-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-error",
+          "x12-error"
+        ],
+        "selected": [
+          "x12-error",
+          "x12-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "reset",
+        "relevant": [
+          "atlas-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "selected": [
+          "atlas-error",
+          "atlas-filter",
+          "atlas-warranty"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "consumable",
+        "relevant": [
+          "atlas-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "selected": [
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "compare-pressure",
+        "relevant": [
+          "nova-42",
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "nova-control",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-30",
+          "orbit-service"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "compare-filter",
+        "relevant": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "two-attributes",
+        "relevant": [
+          "x12-warranty",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "x12-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-temp",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-power",
+          "orbit-power"
+        ],
+        "selected": [
+          "orbit-power",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-service",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-warranty",
+          "atlas-filter",
+          "nova-service",
+          "orbit-service"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "follow-replace",
+        "relevant": [
+          "atlas-filter"
+        ],
+        "followup": true,
+        "candidates": [
+          "atlas-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "atlas-filter",
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-error",
+        "relevant": [
+          "x10-error"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-error",
+          "atlas-error",
+          "x12-error"
+        ],
+        "selected": [
+          "x10-error",
+          "x12-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-warranty",
+        "relevant": [
+          "x10-warranty"
+        ],
+        "followup": true,
+        "candidates": [
+          "atlas-warranty",
+          "x10-warranty",
+          "x12-warranty"
+        ],
+        "selected": [
+          "x10-warranty",
+          "x12-warranty"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "follow-version",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-30",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-30"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "absent-price",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x12-warranty"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-sound",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-filter"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-factory",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "nova-power",
+          "nova-service"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "out-of-domain",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "orbit-service",
+          "atlas-filter"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      }
+    ],
+    "current": [
+      {
+        "id": "v42",
+        "relevant": [
+          "nova-42"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "orbit-service",
+          "nova-42",
+          "nova-power",
+          "nova-control"
+        ],
+        "selected": [
+          "nova-42",
+          "orbit-service",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "v30",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-42",
+          "nova-control",
+          "nova-30",
+          "orbit-power",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-30",
+          "orbit-service"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "power",
+        "relevant": [
+          "nova-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-power",
+          "orbit-power",
+          "nova-30",
+          "nova-42",
+          "nova-control"
+        ],
+        "selected": [
+          "nova-power",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "polar",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-service",
+          "orbit-power",
+          "orbit-service",
+          "nova-power",
+          "nova-42",
+          "nova-30"
+        ],
+        "selected": [
+          "nova-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "delay",
+        "relevant": [
+          "nova-control"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-control",
+          "orbit-power",
+          "nova-service",
+          "nova-power",
+          "orbit-service"
+        ],
+        "selected": [
+          "nova-control",
+          "orbit-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "orbit",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "orbit-service",
+          "nova-power",
+          "nova-30"
+        ],
+        "selected": [
+          "orbit-power",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "warranty",
+        "relevant": [
+          "x12-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-warranty",
+          "x10-warranty",
+          "x12-filter",
+          "x10-filter"
+        ],
+        "selected": [
+          "x12-warranty",
+          "x12-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "filter",
+        "relevant": [
+          "x10-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x10-filter",
+          "x12-filter",
+          "atlas-warranty",
+          "atlas-filter",
+          "x12-warranty",
+          "x10-error"
+        ],
+        "selected": [
+          "x10-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "error",
+        "relevant": [
+          "x12-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-error",
+          "x12-error",
+          "x10-filter",
+          "x12-warranty",
+          "atlas-error"
+        ],
+        "selected": [
+          "x12-error",
+          "x12-filter",
+          "atlas-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "reset",
+        "relevant": [
+          "atlas-error"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-warranty",
+          "atlas-filter",
+          "nova-service",
+          "x10-filter"
+        ],
+        "selected": [
+          "atlas-error",
+          "atlas-filter",
+          "atlas-warranty"
+        ],
+        "decision": "Ambiguous"
+      },
+      {
+        "id": "consumable",
+        "relevant": [
+          "atlas-warranty"
+        ],
+        "followup": false,
+        "candidates": [
+          "atlas-warranty",
+          "atlas-filter",
+          "atlas-error",
+          "x10-filter",
+          "x12-warranty"
+        ],
+        "selected": [
+          "atlas-warranty",
+          "atlas-filter"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "compare-pressure",
+        "relevant": [
+          "nova-42",
+          "nova-30"
+        ],
+        "followup": false,
+        "candidates": [
+          "nova-30",
+          "nova-control",
+          "orbit-power",
+          "nova-power",
+          "orbit-service",
+          "nova-42"
+        ],
+        "selected": [
+          "nova-30",
+          "nova-power",
+          "nova-42"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "compare-filter",
+        "relevant": [
+          "x10-filter",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter",
+          "atlas-filter",
+          "x10-warranty",
+          "x12-warranty"
+        ],
+        "selected": [
+          "x12-filter",
+          "x10-filter",
+          "x12-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "two-attributes",
+        "relevant": [
+          "x12-warranty",
+          "x12-filter"
+        ],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x10-filter",
+          "x10-warranty",
+          "x12-warranty",
+          "atlas-filter",
+          "atlas-warranty"
+        ],
+        "selected": [
+          "x12-filter",
+          "x12-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-temp",
+        "relevant": [
+          "orbit-power"
+        ],
+        "followup": true,
+        "candidates": [
+          "orbit-power",
+          "orbit-service",
+          "nova-power",
+          "nova-service",
+          "nova-30"
+        ],
+        "selected": [
+          "orbit-power",
+          "nova-power"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-service",
+        "relevant": [
+          "nova-service"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-service",
+          "nova-control",
+          "nova-power",
+          "nova-42",
+          "orbit-service",
+          "atlas-error",
+          "atlas-warranty"
+        ],
+        "selected": [
+          "nova-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-replace",
+        "relevant": [
+          "atlas-filter"
+        ],
+        "followup": true,
+        "candidates": [
+          "atlas-filter",
+          "atlas-warranty",
+          "atlas-error",
+          "x10-filter",
+          "x12-filter"
+        ],
+        "selected": [
+          "atlas-filter",
+          "atlas-warranty",
+          "atlas-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-error",
+        "relevant": [
+          "x10-error"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-error",
+          "x12-error",
+          "x10-warranty",
+          "x12-warranty",
+          "atlas-error"
+        ],
+        "selected": [
+          "x10-error"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-warranty",
+        "relevant": [
+          "x10-warranty"
+        ],
+        "followup": true,
+        "candidates": [
+          "x10-warranty",
+          "x12-warranty",
+          "x12-error",
+          "x10-error",
+          "atlas-filter",
+          "atlas-warranty"
+        ],
+        "selected": [
+          "x10-warranty"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "follow-version",
+        "relevant": [
+          "nova-30"
+        ],
+        "followup": true,
+        "candidates": [
+          "nova-30",
+          "orbit-service",
+          "nova-42",
+          "orbit-power",
+          "nova-control",
+          "nova-service"
+        ],
+        "selected": [
+          "nova-30",
+          "orbit-service"
+        ],
+        "decision": "Correct"
+      },
+      {
+        "id": "absent-price",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "x12-warranty",
+          "x10-filter",
+          "x10-warranty",
+          "x12-error"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-sound",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "atlas-error",
+          "atlas-filter",
+          "atlas-warranty",
+          "orbit-power",
+          "nova-power"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "absent-factory",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "orbit-power",
+          "nova-power",
+          "nova-service",
+          "nova-control",
+          "nova-30"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      },
+      {
+        "id": "out-of-domain",
+        "relevant": [],
+        "followup": false,
+        "candidates": [
+          "x12-filter",
+          "orbit-service",
+          "atlas-filter",
+          "x10-filter",
+          "x12-warranty"
+        ],
+        "selected": [],
+        "decision": "Incorrect"
+      }
+    ]
+  }
+}

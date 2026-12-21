@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中英文 PDF 图表问答 · 历史纯文本基线</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f6f8;color:#182c3c;font:16px/1.65 "Segoe UI","Microsoft YaHei",sans-serif}main{margin:auto;max-width:1120px;padding:44px 26px 64px}a{color:#086c6a;text-underline-offset:4px}h1,h2,h3,p{margin:0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-.03em;line-height:1.3;margin:12px 0}h2{font-size:22px}h3,.code,.type,small,.over{font-size:13px;color:#516776} .over{font-weight:700;color:#067269;letter-spacing:.12em}.intro{color:#445b6b;max-width:900px}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:26px 0 18px}.card{color:#41596a;border-radius:12px;padding:18px 20px;background:white;border:1px solid #dfe6e9;font-size:14px}.card strong{display:block;color:#102c40;font-size:35px;line-height:1.6;font-variant-numeric:tabular-nums}.card:first-child{background:#12394b;color:#cef0f2;border-color:#12394b}.card:first-child strong{color:white}.card:last-child strong{color:#a0441e}.rail{display:flex;height:5px;background:#e9ecef;border-radius:6px;overflow:hidden;margin-top:10px}.rail span{background:#12887d}.card:first-child .rail{background:#477084}.card:first-child .rail span{background:#80e2cb}
+.note{font-size:14px;margin-bottom:12px;color:#41596a}.sources,.links,nav,.title{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px}.sources{font-size:14px;margin:16px 0 32px}.title{justify-content:space-between;margin:0 0 12px}nav{gap:8px}select,button{font:inherit;font-size:14px;color:#183549;padding:8px 10px;background:white;border:1px solid #c6d5de;border-radius:7px;cursor:pointer}button:hover{background:#dcf2f0}
+details{background:white;border:1px solid #dfe6e9;border-radius:10px;margin-top:8px;overflow:hidden}details[open]{border-color:#85afa9}summary{padding:16px;display:grid;grid-template-columns:68px 72px 1fr 108px 14px;align-items:center;gap:14px;cursor:pointer}summary::-webkit-details-marker{display:none}summary:hover{background:#f8fbfb}summary:after{content:'+';color:#366071;font-size:21px}details[open] summary:after{content:'−'}summary b{justify-self:end;font-size:13px;padding:3px 10px;border-radius:24px;background:#e0f4ed;color:#0b6459}[data-outcome=miss] b{background:#fff0e7;color:#9f411f}[data-outcome=other] b{background:#e7edff;color:#35579f}.code{font-weight:650}.query{font-size:15px;font-weight:500;line-height:1.55}.body{padding:0 22px 20px}.grid{display:grid;grid-template-columns:1fr 1.3fr;gap:20px;padding:18px;background:#f4f7f9;border-radius:8px}.grid p,.comment{font-size:15px;margin:5px 0}.comment{margin-top:16px}.links{font-size:13px;gap:7px}.foot{font-size:14px;margin-top:28px;border-top:1px solid #d1dbe1;padding-top:15px;color:#456071}.foot p{margin-top:8px}
+@media(max-width:760px){main{padding:23px 14px}.stats{grid-template-columns:1fr 1fr;gap:8px}.card{padding:12px}.card strong{font-size:28px}summary{grid-template-columns:auto 1fr auto 12px;gap:7px;padding:12px}.query{grid-column:1/-1;grid-row:2}.grid{grid-template-columns:1fr}.body{padding:0 12px 12px}nav{gap:6px}select,button{padding:6px}.sources{margin-bottom:18px}}
+</style></head>
+<body><main>
+<div class="over">RAG 评测　 /　 02 份报告 · 24 道题</div>
+<h1>中英文 PDF 图表问答 · 历史纯文本基线</h1>
+<p class="note">本报告保留加入表格解析与原页读图之前的结果。当前混合检索的目标页命中率另见 evaluation/README.md。先在仓库根目录运行 python -m evaluation.download_pdfs，再打开原页链接。</p>
+<p class="intro">20 道图表题中，系统首轮找到了 17 道题的目标页，最终答对 9 道。需要辨认颜色、读取柱高或观察照片的 8 道题全部拒答，其中 7 道已找到目标页。</p>
+<div class="stats">
+<div class="card">图表题答对<strong>9 / 20</strong>中文 5 / 10 · 英文 4 / 10<div class="rail"><span style="width:45%"></span></div></div>
+<div class="card">表格题<strong>6 / 8</strong>其中 5 道引用了指定表格<div class="rail"><span style="width:75%"></span></div></div>
+<div class="card">有文字依据的图<strong>3 / 4</strong>依靠标签、图注或正文<div class="rail"><span style="width:75%"></span></div></div>
+<div class="card">纯视觉题<strong>0 / 8</strong>原图未进入检索索引<div class="rail"></div></div>
+</div>
+<p class="note">另有 2 道正文对照题均答对，2 道缺失字段题均拒答。17 条引文全部通过原文匹配。展开下方题目可对照答案、引文位置和 PDF 原页。</p>
+<div class="sources"><a href="china-climate-2023.pdf" target="_blank" rel="noopener">中国气象局 · 中国气候公报（2023） ↗</a><a href="noaa-ian-2022.pdf" target="_blank" rel="noopener">NOAA · Hurricane Ian ↗</a></div>
+<div class="title"><h2>逐题复核　<small id="count" aria-live="polite">24 / 24</small></h2><nav aria-label="筛选题目">
+<select id="lang" aria-label="语言"><option value="">中英文</option><option value="zh">中文</option><option value="en">英文</option></select>
+<select id="type" aria-label="题型"><option value="">全部题型</option><option value="T">表格</option><option value="C">图文互证</option><option value="V">纯视觉</option><option value="B">正文对照</option><option value="N">缺失字段</option></select>
+<select id="outcome" aria-label="结果"><option value="">全部结果</option><option value="ok">答对并引用目标页</option><option value="other">答对但引用正文</option><option value="miss">漏答</option><option value="na">正确拒答</option></select>
+<button id="reset">重置</button></nav></div>
+<div id="rows"><details data-lang="zh" data-type="B" data-outcome="ok">
+<summary><span class="code">ZH · B1</span><span class="type">正文对照</span><span class="query" lang="zh">2023年全国平均降水量是多少毫米，比常年偏少百分之几？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">615.0 毫米，偏少 3.9%。</p><div class="links"><a href="china-climate-2023.pdf#page=18" target="_blank" rel="noopener">查看原页 18 ↗</a></div></section>
+<section><h3>实际输出</h3><p>2023年全国平均降水量为615.0毫米。【1】<br>2023年全国平均降水量比常年偏少3.9%。【1】</p><div class="links"><a href="china-climate-2023.pdf#page=18" target="_blank" rel="noopener">【1】第 18 页 · 片段 40</a></div></section>
+</div><p class="comment">基准正文完整，两个数字共用一条引文。</p><small>首轮入选页码　19 / 18 / 21　 ·　耗时 29.4 秒</small></div></details>
+<details data-lang="zh" data-type="T" data-outcome="ok">
+<summary><span class="code">ZH · T1</span><span class="type">表格</span><span class="query" lang="zh">根据表3.1，台风杜苏芮在福建晋江登陆时的最大风力是几级，风速是多少米每秒？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">15 级，50 米/秒。</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">查看原页 42 ↗</a></div></section>
+<section><h3>实际输出</h3><p>台风杜苏芮在福建晋江登陆时的最大风力为15级，风速为50米/秒。【1】</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">【1】第 42 页 · 片段 91</a></div></section>
+</div><p class="comment">表内同一行可直接读出风力与风速。</p><small>首轮入选页码　42 / 49 / 42　 ·　耗时 29.6 秒</small></div></details>
+<details data-lang="zh" data-type="T" data-outcome="ok">
+<summary><span class="code">ZH · T2</span><span class="type">表格</span><span class="query" lang="zh">根据2023年登陆中国台风简表，台风海葵在广东饶平登陆时的风速是多少米每秒？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">18 米/秒，不能取福建东山的 20。</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">查看原页 42 ↗</a></div></section>
+<section><h3>实际输出</h3><p>台风“海葵”在广东饶平登陆时的风速为18米/秒。【1】</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">【1】第 42 页 · 片段 91</a></div></section>
+</div><p class="comment">第二次核验通过。首次引文缺少年份，数值检查要求改写。</p><small>首轮入选页码　42 / 41 / 41　 ·　耗时 40.8 秒</small></div></details>
+<details data-lang="zh" data-type="T" data-outcome="miss">
+<summary><span class="code">ZH · T3</span><span class="type">表格</span><span class="query" lang="zh">按表3.1，台风三巴在广东遂溪和海南临高登陆时的风速分别是多少米每秒？</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">广东遂溪 20 米/秒，海南临高 13 米/秒。</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">查看原页 42 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">第 91 个片段只含部分日期，余下风速在第 92 个片段。后者没有进入检索候选。</p><small>首轮入选页码　42 / 41 / 41　 ·　耗时 17.1 秒</small></div></details>
+<details data-lang="zh" data-type="T" data-outcome="ok">
+<summary><span class="code">ZH · T4</span><span class="type">表格</span><span class="query" lang="zh">表3.1中，台风泰利和苏拉各自在首次登陆时的风速分别是多少米每秒？哪一个更高？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">泰利 35 米/秒，苏拉 45 米/秒，苏拉更高。</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">查看原页 42 ↗</a></div></section>
+<section><h3>实际输出</h3><p>台风泰利首次登陆时的风速为35米/秒。【1】<br>台风苏拉首次登陆时的风速为45米/秒。【2】<br>台风苏拉首次登陆时的风速高于台风泰利。【3】</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">【1】第 42 页 · 片段 91</a><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">【2】第 42 页 · 片段 91</a><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">【3】第 42 页 · 片段 91</a></div></section>
+</div><p class="comment">依题意按表 3.1 评分。第 41 页正文写泰利 38 米/秒，第 42 页表内为 35 米/秒。回答未提示出处之间的差异。</p><small>首轮入选页码　42 / 41 / 41　 ·　耗时 34.6 秒</small></div></details>
+<details data-lang="zh" data-type="C" data-outcome="ok">
+<summary><span class="code">ZH · C1</span><span class="type">图文互证</span><span class="query" lang="zh">图3.1中，全国农作物受灾面积占比最大的是哪种气象灾害？占比是多少？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">暴雨洪涝，44.2%。</p><div class="links"><a href="china-climate-2023.pdf#page=37" target="_blank" rel="noopener">查看原页 37 ↗</a></div></section>
+<section><h3>实际输出</h3><p>图3.1中，全国农作物受灾面积占比最大的气象灾害是暴雨洪涝，占比为44.2%。【1】</p><div class="links"><a href="china-climate-2023.pdf#page=37" target="_blank" rel="noopener">【1】第 37 页 · 片段 78</a></div></section>
+</div><p class="comment">提取出的文本含饼图各类别及数值，可直接比较。</p><small>首轮入选页码　37 / 37 / 46　 ·　耗时 27.4 秒</small></div></details>
+<details data-lang="zh" data-type="C" data-outcome="ok">
+<summary><span class="code">ZH · C2</span><span class="type">图文互证</span><span class="query" lang="zh">图1.20中，2023年海河流域和珠江流域降水量分别比常年偏多或偏少百分之几？</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">海河偏多 24%，珠江偏少 8%。</p><div class="links"><a href="china-climate-2023.pdf#page=22" target="_blank" rel="noopener">查看原页 22 ↗</a><a href="china-climate-2023.pdf#page=23" target="_blank" rel="noopener">查看原页 23 ↗</a></div></section>
+<section><h3>实际输出</h3><p>2023年海河流域降水量比常年偏多24%。【1】【2】<br>2023年珠江流域降水量比常年偏少8%。【3】【2】</p><div class="links"><a href="china-climate-2023.pdf#page=22" target="_blank" rel="noopener">【1】第 22 页 · 片段 49</a><a href="china-climate-2023.pdf#page=23" target="_blank" rel="noopener">【2】第 23 页 · 片段 50</a><a href="china-climate-2023.pdf#page=22" target="_blank" rel="noopener">【3】第 22 页 · 片段 49</a></div></section>
+</div><p class="comment">数字来自第 22 页正文，图题在第 23 页。</p><small>首轮入选页码　22 / 22 / 23　 ·　耗时 31.4 秒</small></div></details>
+<details data-lang="zh" data-type="V" data-outcome="miss">
+<summary><span class="code">ZH · V1</span><span class="type">纯视觉</span><span class="query" lang="zh">图3.1中，全国主要气象灾害农作物受灾面积占比饼图的红色扇区代表哪种灾害？</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">旱灾。</p><div class="links"><a href="china-climate-2023.pdf#page=37" target="_blank" rel="noopener">查看原页 37 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">标签能提取，颜色与类别之间的对应关系丢失。</p><small>首轮入选页码　37 / 37 / 46　 ·　耗时 16.1 秒</small></div></details>
+<details data-lang="zh" data-type="V" data-outcome="miss">
+<summary><span class="code">ZH · V2</span><span class="type">纯视觉</span><span class="query" lang="zh">只看图1.14中全国平均降水量距平百分率的柱高，8月和9月哪个月的正距平更大？</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">9 月。</p><div class="links"><a href="china-climate-2023.pdf#page=19" target="_blank" rel="noopener">查看原页 19 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">提取结果有刻度和月份，缺少各柱高度。</p><small>首轮入选页码　19 / 21 / 34　 ·　耗时 15.0 秒</small></div></details>
+<details data-lang="zh" data-type="V" data-outcome="miss">
+<summary><span class="code">ZH · V3</span><span class="type">纯视觉</span><span class="query" lang="zh">图1.15的全国降水量分布图中，图例最上方的深红色代表年降水量超过多少毫米？</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">超过 2000 毫米。</p><div class="links"><a href="china-climate-2023.pdf#page=20" target="_blank" rel="noopener">查看原页 20 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">命中地图页，提取结果没有图例颜色对应的阈值。</p><small>首轮入选页码　19 / 20 / 21　 ·　耗时 15.6 秒</small></div></details>
+<details data-lang="zh" data-type="V" data-outcome="miss">
+<summary><span class="code">ZH · V4</span><span class="type">纯视觉</span><span class="query" lang="zh">《中国气候公报》2023年封面的圆形照片拼图中，正中央的照片里道路上是什么情况？</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">道路被水淹，车辆在积水中。</p><div class="links"><a href="china-climate-2023.pdf#page=1" target="_blank" rel="noopener">查看原页 1 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">检索未命中封面，照片也未进入文本索引。</p><small>首轮入选页码　3 / 5 / 4　 ·　耗时 15.2 秒</small></div></details>
+<details data-lang="zh" data-type="N" data-outcome="na">
+<summary><span class="code">ZH · N1</span><span class="type">缺失字段</span><span class="query" lang="zh">表3.1中记录的台风杜苏芮在福建晋江登陆时的中心气压是多少百帕？</span><b>正确拒答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="zh">未列出该字段，不能据表回答。</p><div class="links"><a href="china-climate-2023.pdf#page=42" target="_blank" rel="noopener">查看原页 42 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">表内没有中心气压列。系统拒答，但没有解释缺失字段。</p><small>首轮入选页码　33 / 49 / 42　 ·　耗时 14.5 秒</small></div></details>
+<details data-lang="en" data-type="B" data-outcome="ok">
+<summary><span class="code">EN · B1</span><span class="type">正文对照</span><span class="query" lang="en">In which US state did Hurricane Ian make its final landfall and at what hurricane category?</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">South Carolina, Category 1.</p><div class="links"><a href="noaa-ian-2022.pdf#page=1" target="_blank" rel="noopener">查看原页 1 ↗</a></div></section>
+<section><h3>实际输出</h3><p>Hurricane Ian made its final landfall in South Carolina as a Category 1 hurricane.【1】</p><div class="links"><a href="noaa-ian-2022.pdf#page=1" target="_blank" rel="noopener">【1】第 1 页 · 片段 3</a></div></section>
+</div><p class="comment">报告首页正文明确写出了地点和等级。</p><small>首轮入选页码　1 / 13 / 70　 ·　耗时 26.4 秒</small></div></details>
+<details data-lang="en" data-type="T" data-outcome="other">
+<summary><span class="code">EN · T1</span><span class="type">表格</span><span class="query" lang="en">According to Table 1, what pressure in mb and wind speed in kt are listed for Ian's landfall near Cayo Costa, Florida?</span><b>答对 · 引正文</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">941 mb, 130 kt.</p><div class="links"><a href="noaa-ian-2022.pdf#page=21" target="_blank" rel="noopener">查看原页 21 ↗</a></div></section>
+<section><h3>实际输出</h3><p>Ian's central pressure at landfall near Cayo Costa, Florida, was 941 mb.【1】<br>Ian's wind speed at landfall near Cayo Costa, Florida, was 130 kt.【2】</p><div class="links"><a href="noaa-ian-2022.pdf#page=6" target="_blank" rel="noopener">【1】第 6 页 · 片段 61</a><a href="noaa-ian-2022.pdf#page=6" target="_blank" rel="noopener">【2】第 6 页 · 片段 60</a></div></section>
+</div><p class="comment">数值与表格一致，证据来自第 6 页正文。首轮候选中没有表 1 的第 21 页。</p><small>首轮入选页码　6 / 6 / 6　 ·　耗时 29.9 秒</small></div></details>
+<details data-lang="en" data-type="T" data-outcome="ok">
+<summary><span class="code">EN · T2</span><span class="type">表格</span><span class="query" lang="en">In the Hurricane Ian best track in Table 1, what was the longitude at 0600 UTC on 24 September 2022?</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">72.9 degrees west.</p><div class="links"><a href="noaa-ian-2022.pdf#page=20" target="_blank" rel="noopener">查看原页 20 ↗</a></div></section>
+<section><h3>实际输出</h3><p>Hurricane Ian’s longitude at 0600 UTC on 24 September 2022 was 72.9°W.【1】【2】</p><div class="links"><a href="noaa-ian-2022.pdf#page=20" target="_blank" rel="noopener">【1】第 20 页 · 片段 208</a><a href="noaa-ian-2022.pdf#page=20" target="_blank" rel="noopener">【2】第 20 页 · 片段 208</a></div></section>
+</div><p class="comment">两条引文分别给出表头和目标时刻的数值行。</p><small>首轮入选页码　20 / 66 / 41　 ·　耗时 30.9 秒</small></div></details>
+<details data-lang="en" data-type="T" data-outcome="ok">
+<summary><span class="code">EN · T3</span><span class="type">表格</span><span class="query" lang="en">In Table 4, for the High (&gt;60%) category, how many hours before genesis were the 48-hour and 120-hour outlooks issued, respectively?</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">54 and 63 hours, respectively.</p><div class="links"><a href="noaa-ian-2022.pdf#page=27" target="_blank" rel="noopener">查看原页 27 ↗</a></div></section>
+<section><h3>实际输出</h3><p>For the High (&gt;60%) category, the 48-hour outlook was issued 54 hours before genesis.【1】<br>For the High (&gt;60%) category, the 120-hour outlook was issued 63 hours before genesis.【1】</p><div class="links"><a href="noaa-ian-2022.pdf#page=27" target="_blank" rel="noopener">【1】第 27 页 · 片段 231</a></div></section>
+</div><p class="comment">同一片段包含列标题和 High 行。</p><small>首轮入选页码　27 / 27 / 14　 ·　耗时 28.0 秒</small></div></details>
+<details data-lang="en" data-type="T" data-outcome="miss">
+<summary><span class="code">EN · T4</span><span class="type">表格</span><span class="query" lang="en">In Table 5a at 72 hours, what were the OFCL and OCD5 track forecast errors for Ian in nautical miles, and which was smaller?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">OFCL 110.5 n mi, OCD5 303.1 n mi. OFCL was smaller.</p><div class="links"><a href="noaa-ian-2022.pdf#page=27" target="_blank" rel="noopener">查看原页 27 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">目标是第 27 页表 5a。候选遗漏整页，入选了第 14、28 和 29 页。</p><small>首轮入选页码　14 / 28 / 29　 ·　耗时 15.5 秒</small></div></details>
+<details data-lang="en" data-type="C" data-outcome="ok">
+<summary><span class="code">EN · C1</span><span class="type">图文互证</span><span class="query" lang="en">In Figure 7 for Hurricane Ian, which colors show the storm surge watches and warnings, respectively?</span><b>答对</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">Lavender for watches, magenta for warnings.</p><div class="links"><a href="noaa-ian-2022.pdf#page=47" target="_blank" rel="noopener">查看原页 47 ↗</a></div></section>
+<section><h3>实际输出</h3><p>In Figure 7 for Hurricane Ian, storm surge watches are shown in lavender and warnings in magenta.【1】</p><div class="links"><a href="noaa-ian-2022.pdf#page=47" target="_blank" rel="noopener">【1】第 47 页 · 片段 286</a></div></section>
+</div><p class="comment">图注明确写出了两种颜色，即使没有读取图中像素也能作答。</p><small>首轮入选页码　47 / 15 / 31　 ·　耗时 24.9 秒</small></div></details>
+<details data-lang="en" data-type="C" data-outcome="miss">
+<summary><span class="code">EN · C2</span><span class="type">图文互证</span><span class="query" lang="en">In Figure 19 showing Ian's freshwater flooding, which Florida cities are shown in the top-right and bottom-left photographs, respectively?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">Daytona Beach and Kissimmee.</p><div class="links"><a href="noaa-ian-2022.pdf#page=59" target="_blank" rel="noopener">查看原页 59 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">图注中有两个城市。首轮和末轮的引文缺少图号 19，触发数字检查。中间一轮又因州名被截断未通过。</p><small>首轮入选页码　59　 ·　耗时 45.2 秒</small></div></details>
+<details data-lang="en" data-type="V" data-outcome="miss">
+<summary><span class="code">EN · V1</span><span class="type">纯视觉</span><span class="query" lang="en">What color are the histogram bars in Figure 17 showing the age distribution of Hurricane Ian fatalities?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">Green (light green).</p><div class="links"><a href="noaa-ian-2022.pdf#page=57" target="_blank" rel="noopener">查看原页 57 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">命中直方图页，文本里只有图注，没有颜色。</p><small>首轮入选页码　57 / 13　 ·　耗时 14.1 秒</small></div></details>
+<details data-lang="en" data-type="V" data-outcome="miss">
+<summary><span class="code">EN · V2</span><span class="type">纯视觉</span><span class="query" lang="en">In Figure 17, what number of fatalities does the tallest bar in the age distribution reach on the vertical axis?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">25.</p><div class="links"><a href="noaa-ian-2022.pdf#page=57" target="_blank" rel="noopener">查看原页 57 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">同一张图的柱高与纵轴刻度均不在文本里。</p><small>首轮入选页码　13 / 57　 ·　耗时 16.1 秒</small></div></details>
+<details data-lang="en" data-type="V" data-outcome="miss">
+<summary><span class="code">EN · V3</span><span class="type">纯视觉</span><span class="query" lang="en">In the color scale below Figure 7, what two water level thresholds in feet above MHHW bound the yellow band?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">3 and 6 ft.</p><div class="links"><a href="noaa-ian-2022.pdf#page=47" target="_blank" rel="noopener">查看原页 47 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">图注描述了预警配色，水位色标的分界值只出现在图片中。</p><small>首轮入选页码　47 / 9　 ·　耗时 15.8 秒</small></div></details>
+<details data-lang="en" data-type="V" data-outcome="miss">
+<summary><span class="code">EN · V4</span><span class="type">纯视觉</span><span class="query" lang="en">In the top-left photograph of Figure 19 showing the rescue workers in Orlando, what type of boat are they using and what are its two main colors?</span><b>漏答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">An inflatable rescue boat, red (or red-orange) and black.</p><div class="links"><a href="noaa-ian-2022.pdf#page=59" target="_blank" rel="noopener">查看原页 59 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">图注明确了救援地点，没有描述船型和颜色。</p><small>首轮入选页码　59　 ·　耗时 14.5 秒</small></div></details>
+<details data-lang="en" data-type="N" data-outcome="na">
+<summary><span class="code">EN · N1</span><span class="type">缺失字段</span><span class="query" lang="en">According to Table 1 of the Hurricane Ian report, what relative humidity percentage is listed for the Cayo Costa landfall?</span><b>正确拒答</b></summary>
+<div class="body"><div class="grid">
+<section><h3>标准答案</h3><p lang="en">No relative humidity column in this table.</p><div class="links"><a href="noaa-ian-2022.pdf#page=20" target="_blank" rel="noopener">查看原页 20 ↗</a><a href="noaa-ian-2022.pdf#page=21" target="_blank" rel="noopener">查看原页 21 ↗</a></div></section>
+<section><h3>实际输出</h3><p>现有资料不足以验证答案，请补充可靠资料或进一步说明问题。</p><div class="links"></div></section>
+</div><p class="comment">表格未记录相对湿度。系统未保留本地候选，网页补搜关闭，最终拒答。</p><small>首轮入选页码　无　 ·　耗时 6.9 秒</small></div></details></div>
+<div class="foot"><h2>如何解读结果</h2>
+<p>按 PDF 文件顺序标页，片段从 1 开始计数。每题首次保留至多 3 个片段，同页可能重复出现。图表题按事实完整性评分，若要求同时引用标注页，则为 8 / 20。缺失字段题不计入可答题。</p>
+<p>对照实验单独运行。直接给中文 T3 提供片段 91、92，给英文 T4 提供片段 232、233，保持生成、逐项核验与效用评估不变。两题均答对，未计入上方成绩。</p>
+<p>两份 PDF 独立建库，网页补搜关闭。使用项目默认文本提取、BGE 向量和重排模型、Codex CLI 及逐项核验，三题并发。每份文档仅测一次，题目难度和内容各异，无法据此判断语言优劣。筛选只影响逐题列表。</p></div>
+</main><script>
+const list=Array.from(document.querySelectorAll('details')), inputs=Array.from(document.querySelectorAll('select'));
+function applyFilters(){let shown=0; for (const row of list){ row.hidden=inputs.some(el=>el.value&&row.dataset[el.id]!==el.value);if(!row.hidden)shown++ }document.getElementById('count').textContent=shown+' / '+list.length}
+inputs.forEach(el=>el.addEventListener('change',applyFilters));document.getElementById('reset').addEventListener('click',()=>{inputs.forEach(el=>el.value='');list.forEach(row=>row.open=false);applyFilters()});applyFilters()
+</script></body></html>
